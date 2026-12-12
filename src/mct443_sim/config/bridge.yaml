@@ -1,0 +1,67 @@
+# ros_gz_bridge: Gazebo topics (/sim/*) -> the SAME ROS topic names the real robot uses.
+# Everything above the driver layer therefore runs unchanged in sim and on hardware.
+- ros_topic_name: /clock
+  gz_topic_name: /clock
+  ros_type_name: rosgraph_msgs/msg/Clock
+  gz_type_name: gz.msgs.Clock
+  direction: GZ_TO_ROS
+
+# --- actuation (controller -> robot) ---
+- ros_topic_name: /cmd_vel
+  gz_topic_name: /sim/cmd_vel
+  ros_type_name: geometry_msgs/msg/Twist
+  gz_type_name: gz.msgs.Twist
+  direction: ROS_TO_GZ
+
+# --- proprioception ---
+- ros_topic_name: /sim/wheel_joint_states   # 500 Hz (every physics step); decimated by sim_sensor_adapter
+  gz_topic_name: /sim/wheel_joint_states
+  ros_type_name: sensor_msgs/msg/JointState
+  gz_type_name: gz.msgs.Model
+  direction: GZ_TO_ROS
+- ros_topic_name: /imu/data
+  gz_topic_name: /sim/imu
+  ros_type_name: sensor_msgs/msg/Imu
+  gz_type_name: gz.msgs.IMU
+  direction: GZ_TO_ROS
+
+# --- camera (ZED Mini stand-in) ---
+- ros_topic_name: /camera/image_raw
+  gz_topic_name: /sim/camera/image
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+- ros_topic_name: /camera/camera_info
+  gz_topic_name: /sim/camera/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+- ros_topic_name: /camera/depth/image_raw
+  gz_topic_name: /sim/camera/depth
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+
+# --- sonars: raw ray scans, converted to sensor_msgs/Range by sim_sensor_adapter ---
+- ros_topic_name: /sim/sonar_left/scan
+  gz_topic_name: /sim/sonar_left
+  ros_type_name: sensor_msgs/msg/LaserScan
+  gz_type_name: gz.msgs.LaserScan
+  direction: GZ_TO_ROS
+- ros_topic_name: /sim/sonar_center/scan
+  gz_topic_name: /sim/sonar_center
+  ros_type_name: sensor_msgs/msg/LaserScan
+  gz_type_name: gz.msgs.LaserScan
+  direction: GZ_TO_ROS
+- ros_topic_name: /sim/sonar_right/scan
+  gz_topic_name: /sim/sonar_right
+  ros_type_name: sensor_msgs/msg/LaserScan
+  gz_type_name: gz.msgs.LaserScan
+  direction: GZ_TO_ROS
+
+# --- evaluation only ---
+- ros_topic_name: /sim/ground_truth
+  gz_topic_name: /sim/ground_truth
+  ros_type_name: nav_msgs/msg/Odometry
+  gz_type_name: gz.msgs.Odometry
+  direction: GZ_TO_ROS

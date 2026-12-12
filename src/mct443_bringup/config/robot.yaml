@@ -1,0 +1,75 @@
+# ===================== REAL ROBOT parameters (Jetson Orin Nano) =====================
+# Same nodes, same topics as config/sim.yaml - only values differ.
+# Switch with:  ros2 launch mct443_bringup bringup.launch.py mode:=robot
+/**:
+  ros__parameters:
+    use_sim_time: false
+
+lane_detector:
+  ros__parameters:
+    # ZED wrapper 4.x names; for ZED wrapper 5.x use /zed/zed_node/left/color/rect/image
+    image_topic: /zed/zed_node/left/image_rect_color
+    camera_info_topic: /zed/zed_node/left/camera_info
+    optical_frame: camera_left_optical_frame   # our URDF frame (ZED TF/URDF publishing is off)
+    pixel_step: 2
+    white_v_min: 180             # tune on the real track lighting
+    white_s_max: 60
+    lane_width: 0.60             # measure the real track
+    lookahead: 0.60
+    debug_every: 5
+
+obstacle_detector:
+  ros__parameters:
+    use_sonar: true
+    use_depth: true
+    depth_topic: /zed/zed_node/depth/depth_registered
+    depth_info_topic: /zed/zed_node/depth/camera_info
+    optical_frame: camera_left_optical_frame
+    warn_distance: 1.3
+    side_clear_distance: 1.0
+    lane_width: 0.60
+
+wheel_odometry:
+  ros__parameters:
+    wheel_radius: 0.0325         # measure
+    wheel_separation: 0.236      # measure (tyre contact centre to centre)
+    left_scale: 1.0              # calibrate: drive 2 m straight, compare
+    right_scale: 1.0
+
+lane_controller:
+  ros__parameters:
+    autostart: false             # start with: ros2 service call /control/start std_srvs/srv/Trigger
+    cruise_speed: 0.25
+    change_speed: 0.18
+    lookahead: 0.60
+    change_distance: 1.20
+    stop_distance: 0.35
+    preferred_lane: right
+    return_after_m: 1.2
+
+base_driver:
+  ros__parameters:
+    wheel_radius: 0.0325
+    wheel_separation: 0.236
+    ticks_per_rev: 1496.0        # 4 x 11 PPR x 34:1 - check your gearbox label
+    invert_left: false
+    invert_right: true
+    max_wheel_speed: 15.0
+    cmd_timeout: 0.5
+
+ekf_filter_node:
+  ros__parameters:
+    frequency: 50.0
+    two_d_mode: true
+    publish_tf: true
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_footprint
+    world_frame: odom
+    odom0: /odom/wheel
+    odom0_config: [false, false, false, false, false, false, true, true, false, false, false, true, false, false, false]
+    imu0: /imu/data
+    # BNO085 game rotation vector: relative yaw (no magnetometer) + gyro rate
+    imu0_config: [false, false, false, false, false, true, false, false, false, false, false, true, false, false, false]
+    imu0_relative: true
+    imu0_remove_gravitational_acceleration: true

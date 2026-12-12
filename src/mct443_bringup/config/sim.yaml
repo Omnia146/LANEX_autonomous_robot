@@ -1,0 +1,62 @@
+# ===================== SIMULATION parameters =====================
+# Same nodes, same topics as config/robot.yaml - only values differ.
+# Switch with:  ros2 launch mct443_bringup bringup.launch.py mode:=sim
+/**:
+  ros__parameters:
+    use_sim_time: true
+
+lane_detector:
+  ros__parameters:
+    image_topic: /camera/image_raw
+    camera_info_topic: /camera/camera_info
+    optical_frame: ""            # use the image header frame (camera_left_optical_frame)
+    pixel_step: 2
+    white_v_min: 170
+    white_s_max: 70
+    lane_width: 0.60
+    lookahead: 0.60
+    debug_every: 3
+
+obstacle_detector:
+  ros__parameters:
+    use_sonar: true
+    use_depth: true
+    depth_topic: /camera/depth/image_raw
+    depth_info_topic: /camera/depth/camera_info
+    optical_frame: ""
+    warn_distance: 1.3
+    side_clear_distance: 1.0
+    lane_width: 0.60
+
+wheel_odometry:
+  ros__parameters:
+    wheel_radius: 0.0325
+    wheel_separation: 0.236
+
+lane_controller:
+  ros__parameters:
+    autostart: true
+    cruise_speed: 0.35
+    change_speed: 0.25
+    lookahead: 0.60
+    change_distance: 1.20
+    stop_distance: 0.35
+    preferred_lane: right
+    return_after_m: 1.2
+
+ekf_filter_node:
+  ros__parameters:
+    frequency: 50.0
+    two_d_mode: true
+    publish_tf: true
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_footprint
+    world_frame: odom
+    odom0: /odom/wheel
+    #            x     y     z     roll  pitch yaw   vx    vy    vz    vroll vpitch vyaw  ax    ay    az
+    odom0_config: [false, false, false, false, false, false, true, true, false, false, false, true, false, false, false]
+    imu0: /imu/data
+    imu0_config: [false, false, false, false, false, true, false, false, false, false, false, true, false, false, false]
+    imu0_relative: true
+    imu0_remove_gravitational_acceleration: true

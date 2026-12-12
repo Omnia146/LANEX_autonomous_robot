@@ -1,0 +1,146 @@
+<?xml version="1.0"?>
+<!--
+  MCT443 differential-drive robot.
+  Frames (REP-105 / REP-103):  base_footprint (ground) -> base_link (rear axle centre)
+    -> left/right_wheel_link, caster_link, imu_link, camera_link -> camera_left_optical_frame,
+       sonar_left/center/right_link.
+  Every dimension below is a xacro property so the real robot can be measured once and
+  updated here; nodes read geometry from TF, so no code changes are needed.
+  `sim:=true` adds the Gazebo sensors/plugins; `sim:=false` gives a plain URDF for the Jetson.
+-->
+<robot name="mct443_robot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="sim" default="true"/>
+
+  <!-- ===== Geometry [m, rad] ===== -->
+  <xacro:property name="chassis_l" value="0.250"/>
+  <xacro:property name="chassis_w" value="0.210"/>
+  <xacro:property name="chassis_h" value="0.060"/>
+  <xacro:property name="chassis_z" value="0.020"/>     <!-- chassis bottom above axle -->
+  <xacro:property name="axle_from_rear" value="0.050"/>
+  <xacro:property name="wheel_r" value="0.0325"/>
+  <xacro:property name="wheel_w" value="0.026"/>
+  <xacro:property name="wheel_sep" value="0.236"/>
+  <xacro:property name="caster_r" value="0.016"/>
+  <xacro:property name="cam_x" value="0.190"/>        <!-- from rear axle, forward -->
+  <xacro:property name="cam_h" value="0.250"/>        <!-- lens height above ground -->
+  <xacro:property name="cam_pitch" value="0.5236"/>   <!-- 30 deg down -->
+  <xacro:property name="sonar_x" value="0.195"/>
+  <xacro:property name="sonar_h" value="0.080"/>      <!-- above ground -->
+  <xacro:property name="sonar_side_yaw" value="0.5236"/>
+
+  <xacro:property name="chassis_cx" value="${chassis_l/2 - axle_from_rear}"/>
+
+  <material name="dark"><color rgba="0.15 0.15 0.17 1"/></material>
+  <material name="black"><color rgba="0.05 0.05 0.05 1"/></material>
+  <material name="blue"><color rgba="0.1 0.35 0.8 1"/></material>
+  <material name="grey"><color rgba="0.6 0.6 0.6 1"/></material>
+
+  <link name="base_footprint"/>
+  <joint name="base_joint" type="fixed">
+    <parent link="base_footprint"/><child link="base_link"/>
+    <origin xyz="0 0 ${wheel_r}"/>
+  </joint>
+
+  <link name="base_link">
+    <visual>
+      <origin xyz="${chassis_cx} 0 ${chassis_z + chassis_h/2}"/>
+      <geometry><box size="${chassis_l} ${chassis_w} ${chassis_h}"/></geometry>
+      <material name="blue"/>
+    </visual>
+    <collision>
+      <origin xyz="${chassis_cx} 0 ${chassis_z + chassis_h/2}"/>
+      <geometry><box size="${chassis_l} ${chassis_w} ${chassis_h}"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="${chassis_cx} 0 ${chassis_z + chassis_h/2}"/>
+      <mass value="2.0"/>
+      <inertia ixx="0.008" ixy="0" ixz="0" iyy="0.011" iyz="0" izz="0.018"/>
+    </inertial>
+  </link>
+
+  <!-- Camera mast (visual only) -->
+  <link name="mast_link">
+    <visual>
+      <origin xyz="0 0 ${(cam_h - wheel_r - chassis_z - chassis_h)/2}"/>
+      <geometry><box size="0.02 0.02 ${cam_h - wheel_r - chassis_z - chassis_h}"/></geometry>
+      <material name="grey"/>
+    </visual>
+  </link>
+  <joint name="mast_joint" type="fixed">
+    <parent link="base_link"/><child link="mast_link"/>
+    <origin xyz="${cam_x - 0.02} 0 ${chassis_z + chassis_h}"/>
+  </joint>
+
+  <xacro:macro name="wheel" params="side y">
+    <link name="${side}_wheel_link">
+      <visual>
+        <origin rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_r}" length="${wheel_w}"/></geometry>
+        <material name="black"/>
+      </visual>
+      <collision>
+        <origin rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_r}" length="${wheel_w}"/></geometry>
+      </collision>
+      <inertial>
+        <mass value="0.08"/>
+        <inertia ixx="0.00003" ixy="0" ixz="0" iyy="0.00004" iyz="0" izz="0.00003"/>
+      </inertial>
+    </link>
+    <joint name="${side}_wheel_joint" type="continuous">
+      <parent link="base_link"/><child link="${side}_wheel_link"/>
+      <origin xyz="0 ${y} 0"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+  </xacro:macro>
+  <xacro:wheel side="left" y="${wheel_sep/2}"/>
+  <xacro:wheel side="right" y="${-wheel_sep/2}"/>
+
+  <link name="caster_link">
+    <visual><geometry><sphere radius="${caster_r}"/></geometry><material name="grey"/></visual>
+    <collision><geometry><sphere radius="${caster_r}"/></geometry></collision>
+    <inertial><mass value="0.03"/><inertia ixx="0.000003" ixy="0" ixz="0" iyy="0.000003" iyz="0" izz="0.000003"/></inertial>
+  </link>
+  <joint name="caster_joint" type="fixed">
+    <parent link="base_link"/><child link="caster_link"/>
+    <origin xyz="${chassis_l - axle_from_rear - 0.03} 0 ${caster_r - wheel_r}"/>
+  </joint>
+
+  <!-- BNO085 on the ESP32 shield, roughly over the axle -->
+  <link name="imu_link"/>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/><child link="imu_link"/>
+    <origin xyz="0.04 0 ${chassis_z + chassis_h}"/>
+  </joint>
+
+  <!-- ZED Mini (left camera is used). camera_link: X forward, pitched down. -->
+  <link name="camera_link">
+    <visual><geometry><box size="0.025 0.125 0.030"/></geometry><material name="dark"/></visual>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/><child link="camera_link"/>
+    <origin xyz="${cam_x} 0 ${cam_h - wheel_r}" rpy="0 ${cam_pitch} 0"/>
+  </joint>
+  <link name="camera_left_optical_frame"/>
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/><child link="camera_left_optical_frame"/>
+    <origin xyz="0 0.0315 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+  </joint>
+
+  <xacro:macro name="sonar" params="name y yaw">
+    <link name="sonar_${name}_link">
+      <visual><origin rpy="0 ${pi/2} 0"/><geometry><cylinder radius="0.008" length="0.012"/></geometry><material name="grey"/></visual>
+    </link>
+    <joint name="sonar_${name}_joint" type="fixed">
+      <parent link="base_link"/><child link="sonar_${name}_link"/>
+      <origin xyz="${sonar_x} ${y} ${sonar_h - wheel_r}" rpy="0 0 ${yaw}"/>
+    </joint>
+  </xacro:macro>
+  <xacro:sonar name="left" y="0.07" yaw="${sonar_side_yaw}"/>
+  <xacro:sonar name="center" y="0.0" yaw="0"/>
+  <xacro:sonar name="right" y="-0.07" yaw="${-sonar_side_yaw}"/>
+
+  <xacro:if value="$(arg sim)">
+    <xacro:include filename="$(find mct443_description)/urdf/robot.gazebo.xacro"/>
+  </xacro:if>
+</robot>
