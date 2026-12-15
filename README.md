@@ -1,190 +1,210 @@
 # MCT443 Autonomous Lane-Following Robot (ROS 2 Jazzy)
 
-Differential-drive robot that follows a two-lane track with a camera and changes lane to pass
-obstacles detected by three ultrasonic sensors (plus the ZED depth image). The **same nodes and
-topics** run in Gazebo Harmonic and on the real robot; only the launch `mode` and its YAML differ.
+Differential-drive robot that follows a black-tape lane with its ZED Mini camera and changes lane around
+obstacles seen by three HC-SR04 sonars. **The same nodes and topics run in Gazebo Harmonic and on the real robot**:
+`mode:=sim|robot` only picks the driver layer and its YAML file.
 
 | | Simulation | Real robot |
 |---|---|---|
 | Computer | Ubuntu 24.04 laptop | Jetson Orin Nano |
-| Camera | Gazebo RGB + depth camera (90 x 60 deg) | ZED Mini (left image + depth; its IMU is **not** used) |
-| Base | Gazebo DiffDrive | ESP32 (micro-ROS over USB) → L298N → 2 rear 25GA370 encoder motors |
-| IMU | Gazebo IMU | BNO085 on the ESP32 (game rotation vector) |
-| Sonars | 3 narrow ray cones | 3 x HC-SR04 on the ESP32 |
+| Robot model | CAD robot (Inventor meshes) in Gazebo | the same URDF for TF |
+| Camera | simulated ZED Mini (ZED wrapper topic names) | ZED Mini via `zed_wrapper` (its IMU is **not** used) |
+| Base | Gazebo DiffDrive | ESP32 (micro-ROS over USB) → L298N → 2 rear JGA25-370 encoder motors |
+| IMU | Gazebo IMU | BNO085 on the ESP32 |
+| Sonars | 3 ray cones + `sonar_range_node` | 3 x HC-SR04 on the ESP32 + `base_driver` |
+| Track | 10 m, 40 cm lanes, 48 mm black tape | the course track |
+
+![CAD robot in Gazebo](docs/cad_robot_in_gazebo.png)
 
 ## Quick start (simulation)
 
 ```bash
 # once
-sudo apt install ros-jazzy-ros-gz ros-jazzy-robot-localization ros-jazzy-xacro ros-jazzy-rqt-graph
-cd ~/Documents/mct443_ws
-colcon build --symlink-install
-source install/setup.bash
+sudo apt install ros-jazzy-ros-gz ros-jazzy-xacro ros-jazzy-robot-state-publisher ros-jazzy-rqt-image-view \
+  ros-jazzy-rqt-graph ros-jazzy-python-qt-binding ros-jazzy-teleop-twist-keyboard python3-opencv python3-numpy
+git clone https://github.com/Omnia146/mct443_autonomous_robot.git ~/mct443_ws
+cd ~/mct443_ws && source /opt/ros/jazzy/setup.bash && colcon build --symlink-install
 
-# run: Gazebo + full autonomy stack (robot starts driving by itself in sim)
-ros2 launch mct443_bringup sim.launch.py            # = bringup.launch.py mode:=sim
-ros2 launch mct443_bringup bringup.launch.py mode:=sim rviz:=true
-ros2 launch mct443_bringup bringup.launch.py mode:=sim gz_extra_args:="-s --headless-rendering"   # no GUI
+# every terminal
+source ~/mct443_ws/install/setup.bash
+ros2 launch mct443_bringup task1.launch.py     # Task 1: one lane, lane following, stop at the finish
+ros2 launch mct443_bringup task2.launch.py     # Task 2: two lanes, boxes at 4 m (right) and 8 m (left), lane changes
 ```
 
-Controller services (both modes):
+Options for every launch: `gui:=false` (no dashboard), `camera_view:=true` (rqt_image_view on `/lane/debug/image`),
+`headless:=true` (no Gazebo window), `autostart:=false` (wait for **Start**), `params_file:=my.yaml`.
+The dashboard has Start / Stop / Manual (W A S D), live camera, bird's-eye and lane views, sonar bars, live tuning
+and the localization tab. Without the dashboard:
 
 ```bash
-ros2 service call /control/start  std_srvs/srv/Trigger
-ros2 service call /control/stop   std_srvs/srv/Trigger
-ros2 service call /control/manual std_srvs/srv/Trigger     # then drive with:
-ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=/cmd_vel_teleop
+ros2 topic pub -1 /mct443/command std_msgs/String "data: start"     # start | stop | reset | manual | change
 ```
 
 ## Real robot (Jetson Orin Nano)
 
 ```bash
-# Jetson setup, once: ROS 2 Jazzy, ZED SDK + zed-ros2-wrapper, micro-ROS agent
+# once on the Jetson: ROS 2 Jazzy, ZED SDK + zed-ros2-wrapper, micro-ROS agent
 #   https://github.com/stereolabs/zed-ros2-wrapper
-#   https://github.com/micro-ROS/micro_ros_setup  (ros2 run micro_ros_setup create_agent_ws.sh && build_agent.sh)
-# ESP32 firmware, once:  cd src/mct443_hardware/firmware/esp32_base && pio run -t upload
-ros2 launch mct443_bringup robot.launch.py esp32_port:=/dev/ttyUSB0   # = bringup.launch.py mode:=robot
-ros2 service call /control/start std_srvs/srv/Trigger                 # autostart is off on hardware
+#   https://github.com/micro-ROS/micro_ros_setup   (create_agent_ws.sh, build_agent.sh)
+# once: flash the ESP32   cd src/mct443_hardware/firmware/esp32_base && pio run -t upload
+ros2 launch mct443_bringup task2.launch.py mode:=robot esp32_port:=/dev/ttyUSB0 gui:=false autostart:=false
+ros2 topic pub -1 /mct443/command std_msgs/String "data: start"
 ```
 
-**Switching sim ↔ robot needs no code changes**: `mode:=sim` loads `config/sim.yaml` and the
-Gazebo bridge; `mode:=robot` loads `config/robot.yaml`, the ZED wrapper, the micro-ROS agent and the
-ESP32 base driver. Both provide the same *driver-layer* topics (`/cmd_vel`, `/wheel/joint_states`,
-`/imu/data`, `/sonar/*`, camera), so perception, localization and control are identical.
-Use `params_file:=/path/to/my.yaml` to try other parameters without editing the package.
+### Switching sim ↔ robot without code changes
+
+`bringup.launch.py mode:=sim|robot task:=task1|task2` (the `task1/task2.launch.py` files are shortcuts):
+
+| | `mode:=sim` | `mode:=robot` |
+|---|---|---|
+| driver layer | Gazebo + `ros_gz_bridge` + `sonar_range_node` | `zed_wrapper` + `micro_ros_agent` + `base_driver` + `wheel_odometry` |
+| parameters | `mct443_bringup/config/sim.yaml` | `mct443_bringup/config/robot.yaml` |
+| shared nodes | `robot_state_publisher`, `lane_detector`, `obstacle_detector`, `lane_follower`, `mct443_localization`, dashboard | same |
+
+Both driver layers publish the same topics with the same types and units (table below), so nothing above them
+knows which one is running. Everything that differs (camera topic names, speeds, wheel size, simulated sensor
+noise) is a YAML value.
 
 ## Workspace layout
 
 ```
 src/
-├── mct443_interfaces    custom msgs: LaneState, ObstacleState, ControllerState
-├── mct443_description   URDF/xacro (all dimensions as properties), robot_state_publisher launch
-├── mct443_sim           Gazebo world (generated track), ros_gz bridge, sim_sensor_adapter
-├── mct443_perception    lane_detector (camera), obstacle_detector (sonars + depth)
-├── mct443_localization  wheel_odometry, EKF config (robot_localization), localization_evaluator (sim)
-├── mct443_control       lane_controller (pure pursuit + lane-change state machine)
+├── mct443_description   CAD robot URDF/xacro + STL meshes, robot_state_publisher launch
+├── mct443_sim           tracks (generator + worlds), ros_gz bridge config, sonar_range_node, sim.launch.py
+├── mct443_perception    lane_detector (camera -> tape lines), obstacle_detector (3 sonars -> nearest obstacle),
+│                        lane_vision (bird's-eye + tape detection library)
+├── mct443_control       lane_follower (pure pursuit, lane-change state machine, finish detection)
+├── mct443_localization  mct443_localization (encoder + IMU EKF), wheel_odometry (real robot /odom)
+├── mct443_dashboard     debug_gui (Qt dashboard) + localization tab
 ├── mct443_hardware      base_driver (Jetson side) + firmware/esp32_base (PlatformIO, micro-ROS)
-└── mct443_bringup       bringup/sim/robot/autonomy launch files, config/sim.yaml, config/robot.yaml, RViz
+└── mct443_bringup       bringup.launch.py, task1/task2.launch.py, config/sim.yaml, config/robot.yaml
 ```
 
-## Node / topic graph
+## Node graph
 
 ```mermaid
 flowchart LR
-  subgraph DRV["Driver layer  (sim: gz_bridge + sim_sensor_adapter  |  robot: zed_wrapper + micro-ROS ESP32 + base_driver)"]
-    CAM["/camera/image_raw<br/>/camera/camera_info"]
-    DEP["/camera/depth/image_raw"]
-    SON["/sonar/left|center|right"]
+  subgraph DRV["Driver layer: sim = Gazebo + ros_gz_bridge + sonar_range_node | robot = zed_wrapper + ESP32 (micro-ROS) + base_driver + wheel_odometry"]
+    CAM["/zed/zed_node/left/image_rect_color<br/>/zed/zed_node/left/camera_info"]
+    SON["/sonar/left|center|right/range"]
     IMU["/imu/data"]
-    WJS["/wheel/joint_states"]
+    JS["/joint_states"]
+    ODOM["/odom + TF odom→base_footprint"]
     CMD["/cmd_vel"]
   end
-  LD([lane_detector]) --> LANE["/perception/lane"]
-  OD([obstacle_detector]) --> OBS["/perception/obstacles"]
-  WO([wheel_odometry]) --> ODW["/odom/wheel"]
-  EKF([ekf_filter_node]) --> ODF["/odometry/filtered"]
-  EKF -. TF odom→base_footprint .-> TF[(TF)]
-  RSP([robot_state_publisher]) -. TF base_link→sensors .-> TF
-  LC([lane_controller]) --> CMD
-  LC --> CST["/control/state"]
-  CAM --> LD
-  DEP --> OD
-  SON --> OD
-  WJS --> WO
-  WJS --> RSP
-  ODW --> EKF
-  IMU --> EKF
-  LANE --> LC
-  OBS --> LC
-  ODF --> LC
-  TEL["/cmd_vel_teleop"] --> LC
-  TF -.-> LD
-  TF -.-> OD
+  RSP([robot_state_publisher]) -. TF base_footprint→sensors .-> LD
+  CAM --> LD([lane_detector])
+  LD --> LINES["/lane/lines"]
+  LD --> DBG["/lane/debug/image, /lane/debug/bev"]
+  SON --> OD([obstacle_detector]) --> OBS["/obstacle/ahead"]
+  LINES --> LF([lane_follower])
+  OBS --> LF
+  ODOM --> LF
+  LF --> CMD
+  LF --> ST["/lane_follower/state, /lane_follower/target"]
+  ST --> LD
+  JS --> LOC([mct443_localization])
+  IMU --> LOC
+  LOC --> FIL["/odometry/filtered, /localization/status"]
+  GUI([mct443_debug_gui]) -- "/mct443/command, /mct443/manual_cmd" --> LF
+  DBG --> GUI
+  ST --> GUI
+  FIL --> GUI
+  JS --> RSP
 ```
 
-Real `rqt_graph` captured from the running simulation (`docs/rqt_graph_sim.png`):
+On the robot the ESP32 part of the driver layer is:
+
+```mermaid
+flowchart LR
+  ESP[[ESP32 firmware: PI wheel-speed loop 100 Hz, BNO085, 3x HC-SR04]] -- "/esp32/wheel_ticks, /esp32/imu, /esp32/sonar" --> AG([micro_ros_agent]) --> BD([base_driver])
+  BD -- "/esp32/wheel_cmd" --> AG
+  CMD["/cmd_vel"] --> BD
+  BD --> JS["/joint_states"] --> WO([wheel_odometry]) --> ODOM["/odom + TF"]
+  BD --> IMU["/imu/data"]
+  BD --> SON["/sonar/*/range"]
+```
+
+`rqt_graph` captured from the running Task 2 simulation (TF, clock and rosout hidden):
 
 ![rqt_graph](docs/rqt_graph_sim.png)
 
-On the robot the ESP32 side looks like this:
-
-```mermaid
-flowchart LR
-  ESP[[ESP32 firmware<br/>PI wheel-speed loop 100 Hz]] -- "/esp32/wheel_ticks · /esp32/imu · /esp32/sonar" --> AG([micro_ros_agent]) --> BD([base_driver])
-  BD -- "/esp32/wheel_cmd" --> AG --> ESP
-  BD --> WJS["/wheel/joint_states"] & IMU["/imu/data"] & SON["/sonar/*"]
-  CMD["/cmd_vel"] --> BD
-```
-
 ## Interface table
 
-Frames: `base_footprint` (ground, under rear axle) ← `base_link` (rear axle centre) ← sensors;
-REP-103 axes (X forward, Y left, Z up); EKF publishes `odom → base_footprint`.
+Frames: REP-103 (x forward, y left, z up). `base_footprint` = ground under the wheel axle; `odom → base_footprint`
+comes from Gazebo DiffDrive (sim) or `wheel_odometry` (robot); `robot_state_publisher` gives every sensor frame.
 
-| Topic | Type | Publisher → Subscriber | Units / content | Rate (sim, measured) |
-|---|---|---|---|---|
-| `/camera/image_raw` | sensor_msgs/Image | driver → lane_detector | rgb8 640x360 (robot: ZED left rectified) | 13.9 Hz |
-| `/camera/camera_info` | sensor_msgs/CameraInfo | driver → lane_detector | intrinsics | 13.9 Hz |
-| `/camera/depth/image_raw` | sensor_msgs/Image | driver → obstacle_detector | 32FC1, metres | 9.9 Hz |
-| `/sonar/{left,center,right}` | sensor_msgs/Range | driver → obstacle_detector | m, `inf` = no echo, FOV 0.26 rad, 0.02–4 m | 19.8 Hz |
-| `/imu/data` | sensor_msgs/Imu | driver → ekf | quaternion, rad/s, m/s², frame `imu_link` | 98 Hz |
-| `/wheel/joint_states` | sensor_msgs/JointState | driver → wheel_odometry, robot_state_publisher | `left/right_wheel_joint` position rad, velocity rad/s | 49.6 Hz |
-| `/cmd_vel` | geometry_msgs/Twist | lane_controller → driver | linear.x m/s, angular.z rad/s | 19.8 Hz |
-| `/perception/lane` | mct443_interfaces/LaneState | lane_detector → lane_controller | lane id, centre offset m (+ = left), heading rad, at 0.6 m lookahead | 13.9 Hz |
-| `/perception/lane/debug` | sensor_msgs/Image | lane_detector → (RViz / rqt_image_view) | bgr8 overlay | on demand |
-| `/perception/obstacles` | mct443_interfaces/ObstacleState | obstacle_detector → lane_controller | distances m ahead/left/right, `blocked_ahead`, `left/right_clear` | 19.8 Hz |
-| `/odom/wheel` | nav_msgs/Odometry | wheel_odometry → ekf | twist m/s, rad/s | 49.6 Hz |
-| `/odometry/filtered` | nav_msgs/Odometry | ekf → lane_controller | pose m, rad | 49.6 Hz |
-| `/control/state` | mct443_interfaces/ControllerState | lane_controller → dashboards | mode, lanes, commands | 9.9 Hz |
-| `/cmd_vel_teleop` | geometry_msgs/Twist | teleop → lane_controller | used only in MANUAL | — |
-| `/esp32/wheel_cmd` | std_msgs/Float32MultiArray | base_driver → ESP32 | [left, right] rad/s | 20 Hz (robot) |
-| `/esp32/wheel_ticks` | std_msgs/Int32MultiArray | ESP32 → base_driver | [left, right] cumulative counts | 50 Hz (robot) |
-| `/esp32/imu` | sensor_msgs/Imu | ESP32 → base_driver | BNO085 raw | 100 Hz (robot) |
-| `/esp32/sonar` | std_msgs/Float32MultiArray | ESP32 → base_driver | [left, center, right] m, −1 = no echo | 20 Hz (robot) |
-| `/sim/ground_truth`, `/localization/error` | Odometry, Float32MultiArray | sim only | true pose; [ekf pos m, ekf yaw rad, wheel pos m, wheel yaw rad] | 50 / 5 Hz |
+| Topic | Type | Publisher → Subscribers | Units / content | Nominal rate | Measured (sim) |
+|---|---|---|---|---|---|
+| `/zed/zed_node/left/image_rect_color` | sensor_msgs/Image | driver → lane_detector, dashboard | 672x376 colour | 30 Hz | 14 Hz |
+| `/zed/zed_node/left/camera_info` | sensor_msgs/CameraInfo | driver → lane_detector | intrinsics K | 30 Hz | 14 Hz |
+| `/sonar/{left,center,right}/range` | sensor_msgs/Range | driver → obstacle_detector, lane_follower | m; `max_range` (4 m) = no echo | 20 Hz | 15 Hz |
+| `/imu/data` | sensor_msgs/Imu | driver → mct443_localization | quaternion, rad/s, m/s², frame `imu_link` | 50 Hz (BNO085: 100) | 36 Hz |
+| `/joint_states` | sensor_msgs/JointState | driver → robot_state_publisher, localization, wheel_odometry | `left/right_wheel_joint` rad, rad/s | 50 Hz | 50–500 Hz* |
+| `/odom` | nav_msgs/Odometry | driver → lane_follower | pose m/rad, twist m/s, rad/s | 50 Hz | 21 Hz |
+| `/cmd_vel` | geometry_msgs/Twist | lane_follower → driver | `linear.x` m/s, `angular.z` rad/s | one per camera frame | 17 Hz |
+| `/lane/lines` | std_msgs/Float32MultiArray | lane_detector → lane_follower | one row per tape line `[a, b, x_lo, x_hi, n_px]`, y = a + b·x in `base_footprint` (m); empty = no tape | camera rate | 15 Hz |
+| `/lane/debug/image`, `/lane/debug/bev` | sensor_msgs/Image | lane_detector → dashboard, rqt_image_view | bgr8 overlay / bird's-eye | camera rate | 8 Hz |
+| `/obstacle/ahead` | sensor_msgs/Range | obstacle_detector → lane_follower | m, nearest of the 3 median-filtered sonars; 4 m = clear | 20 Hz | 15 Hz |
+| `/lane_follower/state` | std_msgs/String | lane_follower → dashboard, lane_detector | JSON: state, lane, lateral error, v, w, odom, lane changes… | camera rate | 17 Hz |
+| `/lane_follower/target` | geometry_msgs/PointStamped | lane_follower → lane_detector | pure-pursuit aim point in `base_footprint`, m | camera rate | 15 Hz |
+| `/odometry/filtered` | nav_msgs/Odometry | mct443_localization → dashboard | EKF pose (encoders + IMU), m / rad | 20 Hz | 14 Hz |
+| `/localization/status` | std_msgs/String | mct443_localization → dashboard | JSON: errors vs ground truth, raw sensor data | 20 Hz | — |
+| `/mct443/command` | std_msgs/String | dashboard / CLI → lane_follower | `start`, `stop`, `reset`, `manual`, `change` | on demand | — |
+| `/mct443/manual_cmd` | geometry_msgs/Twist | dashboard → lane_follower | m/s, rad/s (used in MANUAL only) | on key press | — |
+| `/esp32/wheel_cmd` | std_msgs/Float32MultiArray | base_driver → ESP32 | `[left, right]` wheel speed, rad/s | 20 Hz | robot only |
+| `/esp32/wheel_ticks` | std_msgs/Int32MultiArray | ESP32 → base_driver | `[left, right]` cumulative encoder counts | 50 Hz | robot only |
+| `/esp32/imu` | sensor_msgs/Imu | ESP32 → base_driver | BNO085 game rotation vector, gyro, accel | 100 Hz | robot only |
+| `/esp32/sonar` | std_msgs/Float32MultiArray | ESP32 → base_driver | `[left, center, right]` m, −1 = no echo | 20 Hz | robot only |
+| `/ground_truth/odom` | nav_msgs/Odometry | Gazebo → mct443_localization | true pose (sim only, never used for driving) | 50 Hz | — |
 
-Services: `/control/start`, `/control/stop`, `/control/manual` (std_srvs/Trigger).
+Measured rates are from `ros2 topic hz` during a Task 2 run on the dev laptop while two other simulations were
+running (CPU load ~28 on 20 cores), so Gazebo produced the camera at 14 instead of 30 fps; every node keeps up
+with what it receives. \*Gazebo's JointStatePublisher ignores `update_rate` and publishes every physics step.
 
-## Verifying the communication
+## Demonstrating the communication
 
 ```bash
 ros2 node list
 ros2 topic list -t
-ros2 topic hz /perception/lane          # ~14 Hz
-ros2 topic echo /perception/obstacles
-ros2 topic echo /control/state
+ros2 topic hz /lane/lines
+ros2 topic echo /obstacle/ahead
+ros2 topic echo /lane_follower/state
 ros2 run rqt_graph rqt_graph
-ros2 run rqt_image_view rqt_image_view /perception/lane/debug
-ros2 topic echo /localization/error     # sim only
+ros2 run rqt_image_view rqt_image_view /lane/debug/image
 ```
 
-Sim test result (2 laps, headless, real-time factor 1.0): the robot followed the right lane, changed
-left before `obstacle_1` and `obstacle_3`, ignored `obstacle_2` in the other lane, returned to the
-right lane each time (8 lane changes, no collisions). EKF position error stayed ≈ 1 cm against
-ground truth; wheel-only odometry drifted to several metres. Note the simulated IMU heading does not
-drift; the real BNO085 game rotation vector will, so expect larger errors on the robot.
+Recorded output: [`docs/topic_echo_task2.txt`](docs/topic_echo_task2.txt) (three tape lines in `/lane/lines`
+while changing lane, `/obstacle/ahead`, `/cmd_vel`, `/lane_follower/state`).
+
+### Test results (simulation, headless)
+
+* **Task 1**: followed the single lane and stopped at the finish after 9.60 m (odometry), no lane change.
+* **Task 2**: obstacle at 1.47 m → lane change to the left at x = 2.0 m, obstacle at 1.49 m → back to the right at
+  x = 6.0 m, finish seen 1.66 m ahead and reached after 9.75 m, 2 lane changes, no collision.
+
+![Task 2 lane view](docs/lane_view_task2_montage.png)
 
 ## Team integration rules
 
-* **Owners** keep their node's topic, message type and units exactly as in the table. Changing an
-  interface = change the `.msg` in `mct443_interfaces` + this table in the same pull request.
-* Work on a branch (`feature/<subsystem>-<what>`), open a PR into `main`; `main` must always build
-  (`colcon build`) and run `sim.launch.py`.
-* Tunable numbers go in `config/sim.yaml` / `config/robot.yaml`, never hard-coded.
-* Robot dimensions live only in `mct443_description/urdf/robot.urdf.xacro`; nodes read sensor
-  poses from TF.
+* Each node owner keeps its topic name, message type and units exactly as in the table. Changing an interface
+  means changing the publisher, every subscriber and this table in **one** pull request.
+* Work on a branch (`feature/<subsystem>-<what>`) and open a pull request into `main`. `main` must always build
+  (`colcon build`) and pass `task1.launch.py` and `task2.launch.py headless:=true`.
+* Numbers go in `config/sim.yaml` / `config/robot.yaml`, never in code. Robot dimensions live only in
+  `mct443_description/urdf/robot.urdf.xacro`; nodes read sensor poses from TF.
+* Track changes: edit `mct443_sim/scripts/generate_track_worlds.py` and regenerate the worlds.
 
-## Things to measure / check on the real robot
+## To check on the real robot
 
-* Wheel radius, wheel separation, encoder counts per wheel revolution → `robot.yaml` and the xacro.
-* ESP32 pin map in `firmware/esp32_base/include/config.h` is a **placeholder**: match it to the PCB.
-  HC-SR04 echo pins are 5 V → divider/level shifter. The firmware is written but not yet flashed/tested.
-* ZED wrapper 5.x renamed topics (`.../left/color/rect/image`): set `image_topic` in `robot.yaml`.
-* Lane detector white threshold under the real lighting; the track's lane width; whether the real
-  centre line is dashed (`center_line_dashed`).
+* Wheel radius, wheel separation and encoder counts per wheel revolution → `robot.yaml` and the xacro.
+* The ESP32 pin map in `firmware/esp32_base/include/config.h` is a **placeholder**: match it to the PCB. HC-SR04
+  echo pins are 5 V and need a divider. The firmware is written but not flashed or tested yet.
+* ZED wrapper 5.x renamed the image topics: set `image_topic` / `camera_info_topic` in `robot.yaml`.
+* `dark_threshold` for the real tape and lighting (the dashboard has a live slider), and `lane_pitch`.
 
-## Track
+## Notes for this laptop
 
-`mct443_sim/scripts/generate_track.py` writes `worlds/track.sdf`: 6 m straights, 1.5–2.7 m radius
-ends, 0.6 m lanes, solid edges and a dashed centre line, three 0.2 m obstacle boxes. Edit the script
-and re-run it to match the competition track.
+Pip packages in `~/.local` (NumPy 2, OpenCV) break `cv_bridge` and Qt: the nodes convert images with NumPy and
+the GUI tools are started with `PYTHONNOUSERSITE=1`. To test without disturbing a running simulation use another
+ROS domain and Gazebo partition, e.g. `ROS_DOMAIN_ID=58 GZ_PARTITION=test ros2 launch ...`.

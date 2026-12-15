@@ -1,0 +1,15 @@
+{
+ "world": "single_lane_track",
+ "length": 10.0,
+ "tape_width": 0.048,
+ "tapes": [
+  -0.224,
+  0.224
+ ],
+ "boxes": [],
+ "start": [
+  0.15,
+  0.0,
+  0.0
+ ]
+}

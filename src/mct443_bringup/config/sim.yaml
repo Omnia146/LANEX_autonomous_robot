@@ -1,62 +1,59 @@
-# ===================== SIMULATION parameters =====================
-# Same nodes, same topics as config/robot.yaml - only values differ.
-# Switch with:  ros2 launch mct443_bringup bringup.launch.py mode:=sim
+# ===================== SIMULATION (Gazebo Harmonic) =====================
+# Same nodes and topics as robot.yaml; only values differ.
+#   ros2 launch mct443_bringup bringup.launch.py mode:=sim task:=task2
 /**:
   ros__parameters:
     use_sim_time: true
 
 lane_detector:
   ros__parameters:
-    image_topic: /camera/image_raw
-    camera_info_topic: /camera/camera_info
-    optical_frame: ""            # use the image header frame (camera_left_optical_frame)
-    pixel_step: 2
-    white_v_min: 170
-    white_s_max: 70
-    lane_width: 0.60
-    lookahead: 0.60
-    debug_every: 3
+    image_topic: /zed/zed_node/left/image_rect_color
+    camera_info_topic: /zed/zed_node/left/camera_info
+    base_frame: base_footprint
+    dark_threshold: 70          # grey level (0-255) below which a pixel counts as black tape
+    cam_x: 0.2422               # camera pose fallback, only if TF base_footprint -> camera is missing
+    cam_y: 0.0314
+    cam_z: 0.1758
+    cam_pitch_deg: 0.0
 
 obstacle_detector:
   ros__parameters:
-    use_sonar: true
-    use_depth: true
-    depth_topic: /camera/depth/image_raw
-    depth_info_topic: /camera/depth/camera_info
-    optical_frame: ""
-    warn_distance: 1.3
-    side_clear_distance: 1.0
-    lane_width: 0.60
+    median_window: 3
+    timeout: 0.5                # s
+    max_range: 4.0              # m
+    rate: 20.0                  # Hz
 
-wheel_odometry:
+lane_follower:
   ros__parameters:
-    wheel_radius: 0.0325
-    wheel_separation: 0.236
+    odom_topic: /odom           # sim: Gazebo DiffDrive odometry
+    obstacle_topic: /obstacle/ahead
+    lane_pitch: 0.448           # tape centre to tape centre: 40 cm lane + 48 mm tape
+    speed: 0.25                 # m/s while following
+    change_speed: 0.20          # m/s during a lane change
+    lookahead: 0.70             # m, pure pursuit aim point
+    change_lookahead: 0.70
+    max_angular: 1.5            # rad/s
+    obstacle_trigger: 1.5       # m, obstacle range that starts a lane change (task2)
+    stop_distance: 0.35         # m, task1 (no lane change): stop and wait if something is this close
+    change_cooldown: 1.2        # m driven after a lane change before the next one may start
+    view_far: 2.0               # m, far edge of the detector's bird's-eye view
+    end_margin: 0.30            # all lines end this much before view_far = finish line in view
+    stop_before_end: 0.25       # m, stop when the finish is this far ahead of the wheel axle
+    line_lost_stop: 1.0         # s with no tape at all -> stop (fallback)
 
-lane_controller:
+mct443_localization:
   ros__parameters:
-    autostart: true
-    cruise_speed: 0.35
-    change_speed: 0.25
-    lookahead: 0.60
-    change_distance: 1.20
-    stop_distance: 0.35
-    preferred_lane: right
-    return_after_m: 1.2
-
-ekf_filter_node:
-  ros__parameters:
-    frequency: 50.0
-    two_d_mode: true
-    publish_tf: true
-    map_frame: map
-    odom_frame: odom
-    base_link_frame: base_footprint
-    world_frame: odom
-    odom0: /odom/wheel
-    #            x     y     z     roll  pitch yaw   vx    vy    vz    vroll vpitch vyaw  ax    ay    az
-    odom0_config: [false, false, false, false, false, false, true, true, false, false, false, true, false, false, false]
-    imu0: /imu/data
-    imu0_config: [false, false, false, false, false, true, false, false, false, false, false, true, false, false, false]
-    imu0_relative: true
-    imu0_remove_gravitational_acceleration: true
+    wheel_radius: 0.0445        # CAD robot: 89 mm wheel
+    wheel_separation: 0.2608    # wheel centre to wheel centre
+    imu_topic: /imu/data
+    joint_topic: /joint_states
+    # simulated sensor errors (values from the weeding robot). These are ADDED to the sim data.
+    gyro_noise: 0.2             # deg/s, 1-sigma
+    gyro_bias: 0.05             # deg/s
+    compass_noise: 2.0          # deg
+    compass_bias: 0.0           # deg
+    enc_noise: 0.02             # m/s per wheel
+    enc_scale_error: 1.0        # %
+    use_imu: true
+    use_compass: true
+    use_enc: true

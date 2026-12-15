@@ -1,0 +1,53 @@
+$ ros2 topic echo --once /lane/lines
+layout:
+  dim:
+  - label: lines
+    size: 3
+    stride: 15
+  - label: a,b,x_lo,x_hi,n
+    size: 5
+    stride: 5
+  data_offset: 0
+data:
+- 0.22180917859077454
+- 0.004809312988072634
+- 0.5849999785423279
+- 1.9800000190734863
+- 2536.0
+- -0.22531355917453766
+- 0.00033961006556637585
+- 0.5849999785423279
+- 1.9800000190734863
+- 2495.0
+- 0.667765736579895
+- 0.009054222144186497
+- 0.9350000023841858
+- 1.9800000190734863
+- 1532.0
+---
+$ ros2 topic echo --once /obstacle/ahead
+header:
+  stamp:
+    sec: 16
+    nanosec: 300000000
+  frame_id: base_footprint
+radiation_type: 0
+field_of_view: 0.2617993950843811
+min_range: 0.019999999552965164
+max_range: 4.0
+range: 4.0
+variance: 0.0
+---
+$ ros2 topic echo --once /cmd_vel
+linear:
+  x: 0.2
+  y: 0.0
+  z: 0.0
+angular:
+  x: 0.0
+  y: 0.0
+  z: -0.03531088194113017
+---
+$ ros2 topic echo --once /lane_follower/state
+data: '{"task": "task2", "state": "CHANGE", "lane": "left", "lines": 2, "target_y": -0.095, "lateral_err": 0.106, "heading_deg": -16.1, "v": 0.2, "w": -0.076, "sonar": {"left": null, "center": null, "right": null}, "odom": [3.033, 0.32, 0.275], "dist": 3.09, "finish_ahead": null, "changes": 1, "line_y": [0.139, -0.329], "lookahead": 0.7, "fps": 19.3}'
+---

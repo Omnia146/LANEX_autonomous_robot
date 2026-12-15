@@ -29,22 +29,22 @@ Visualization Manager:
     - Class: rviz_default_plugins/Range
       Name: SonarLeft
       Topic:
-        Value: /sonar/left
+        Value: /sonar/left/range
       Value: true
     - Class: rviz_default_plugins/Range
       Name: SonarCenter
       Topic:
-        Value: /sonar/center
+        Value: /sonar/center/range
       Value: true
     - Class: rviz_default_plugins/Range
       Name: SonarRight
       Topic:
-        Value: /sonar/right
+        Value: /sonar/right/range
       Value: true
     - Class: rviz_default_plugins/Image
       Name: LaneDebug
       Topic:
-        Value: /perception/lane/debug
+        Value: /lane/debug/image
       Value: true
   Global Options:
     Fixed Frame: odom

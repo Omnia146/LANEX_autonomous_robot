@@ -1,75 +1,79 @@
-# ===================== REAL ROBOT parameters (Jetson Orin Nano) =====================
-# Same nodes, same topics as config/sim.yaml - only values differ.
-# Switch with:  ros2 launch mct443_bringup bringup.launch.py mode:=robot
+# ===================== REAL ROBOT (Jetson Orin Nano + ESP32 + ZED Mini) =====================
+# Same nodes and topics as sim.yaml; only values differ.
+#   ros2 launch mct443_bringup bringup.launch.py mode:=robot task:=task2
 /**:
   ros__parameters:
     use_sim_time: false
 
 lane_detector:
   ros__parameters:
-    # ZED wrapper 4.x names; for ZED wrapper 5.x use /zed/zed_node/left/color/rect/image
+    # ZED wrapper 4.x names (= the names the sim uses). ZED wrapper 5.x: /zed/zed_node/left/color/rect/image
+    # and /zed/zed_node/left/color/rect/camera_info. Check with `ros2 topic list` on the Jetson.
     image_topic: /zed/zed_node/left/image_rect_color
     camera_info_topic: /zed/zed_node/left/camera_info
-    optical_frame: camera_left_optical_frame   # our URDF frame (ZED TF/URDF publishing is off)
-    pixel_step: 2
-    white_v_min: 180             # tune on the real track lighting
-    white_s_max: 60
-    lane_width: 0.60             # measure the real track
-    lookahead: 0.60
-    debug_every: 5
+    base_frame: base_footprint
+    dark_threshold: 70          # tune under the real lighting (dashboard has a live slider)
+    cam_x: 0.2422
+    cam_y: 0.0314
+    cam_z: 0.1758
+    cam_pitch_deg: 0.0
 
 obstacle_detector:
   ros__parameters:
-    use_sonar: true
-    use_depth: true
-    depth_topic: /zed/zed_node/depth/depth_registered
-    depth_info_topic: /zed/zed_node/depth/camera_info
-    optical_frame: camera_left_optical_frame
-    warn_distance: 1.3
-    side_clear_distance: 1.0
-    lane_width: 0.60
+    median_window: 3            # HC-SR04 gives single spurious echoes
+    timeout: 0.5
+    max_range: 4.0
+    rate: 20.0
+
+lane_follower:
+  ros__parameters:
+    odom_topic: /odom           # robot: wheel_odometry node (encoders)
+    obstacle_topic: /obstacle/ahead
+    lane_pitch: 0.448           # measure the real track: tape centre to tape centre
+    speed: 0.20                 # start slower on the real robot
+    change_speed: 0.18
+    lookahead: 0.70
+    change_lookahead: 0.70
+    max_angular: 1.5
+    obstacle_trigger: 1.5
+    stop_distance: 0.35
+    change_cooldown: 1.2
+    view_far: 2.0
+    end_margin: 0.30
+    stop_before_end: 0.25
+    line_lost_stop: 1.0
+
+mct443_localization:
+  ros__parameters:
+    wheel_radius: 0.0445        # measure
+    wheel_separation: 0.2608    # measure
+    imu_topic: /imu/data
+    joint_topic: /joint_states
+    # real sensors have their own errors: add none
+    gyro_noise: 0.0
+    gyro_bias: 0.0
+    compass_noise: 0.0
+    compass_bias: 0.0
+    enc_noise: 0.0
+    enc_scale_error: 0.0
+    use_imu: true
+    use_compass: true           # BNO085 game rotation vector (relative heading, no magnetometer)
+    use_enc: true
 
 wheel_odometry:
   ros__parameters:
-    wheel_radius: 0.0325         # measure
-    wheel_separation: 0.236      # measure (tyre contact centre to centre)
-    left_scale: 1.0              # calibrate: drive 2 m straight, compare
+    wheel_radius: 0.0445
+    wheel_separation: 0.2608
+    left_scale: 1.0             # calibrate: drive 2 m straight, compare
     right_scale: 1.0
-
-lane_controller:
-  ros__parameters:
-    autostart: false             # start with: ros2 service call /control/start std_srvs/srv/Trigger
-    cruise_speed: 0.25
-    change_speed: 0.18
-    lookahead: 0.60
-    change_distance: 1.20
-    stop_distance: 0.35
-    preferred_lane: right
-    return_after_m: 1.2
+    publish_tf: true            # odom -> base_footprint, like the Gazebo DiffDrive plugin
 
 base_driver:
   ros__parameters:
-    wheel_radius: 0.0325
-    wheel_separation: 0.236
-    ticks_per_rev: 1496.0        # 4 x 11 PPR x 34:1 - check your gearbox label
+    wheel_radius: 0.0445
+    wheel_separation: 0.2608
+    ticks_per_rev: 1496.0       # encoder counts per WHEEL revolution, x4 quadrature: check the motor label
     invert_left: false
     invert_right: true
-    max_wheel_speed: 15.0
-    cmd_timeout: 0.5
-
-ekf_filter_node:
-  ros__parameters:
-    frequency: 50.0
-    two_d_mode: true
-    publish_tf: true
-    map_frame: map
-    odom_frame: odom
-    base_link_frame: base_footprint
-    world_frame: odom
-    odom0: /odom/wheel
-    odom0_config: [false, false, false, false, false, false, true, true, false, false, false, true, false, false, false]
-    imu0: /imu/data
-    # BNO085 game rotation vector: relative yaw (no magnetometer) + gyro rate
-    imu0_config: [false, false, false, false, false, true, false, false, false, false, false, true, false, false, false]
-    imu0_relative: true
-    imu0_remove_gravitational_acceleration: true
+    max_wheel_speed: 15.0       # rad/s
+    cmd_timeout: 0.5            # s, wheels stop if /cmd_vel stops

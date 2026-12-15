@@ -1,4 +1,4 @@
-"""robot_state_publisher for the MCT443 robot (used by both sim and hardware bringup)."""
+"""robot_state_publisher for the CAD robot (TF of every sensor). Used by both sim and robot bringup."""
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
@@ -8,15 +8,12 @@ from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
-    sim = LaunchConfiguration('sim')
-    use_sim_time = LaunchConfiguration('use_sim_time')
-    xacro_file = PathJoinSubstitution([FindPackageShare('mct443_description'), 'urdf', 'robot.urdf.xacro'])
-    robot_description = ParameterValue(Command(['xacro ', xacro_file, ' sim:=', sim]), value_type=str)
+    default = PathJoinSubstitution([FindPackageShare('mct443_description'), 'urdf', 'robot.urdf.xacro'])
+    desc = ParameterValue(Command(['xacro ', LaunchConfiguration('robot_file')]), value_type=str)
+    use_sim_time = ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool)
     return LaunchDescription([
-        DeclareLaunchArgument('sim', default_value='true'),
+        DeclareLaunchArgument('robot_file', default_value=default),
         DeclareLaunchArgument('use_sim_time', default_value='true'),
-        Node(package='robot_state_publisher', executable='robot_state_publisher',
-             parameters=[{'robot_description': robot_description, 'use_sim_time': use_sim_time}],
-             remappings=[('/joint_states', '/wheel/joint_states')],
-             output='screen'),
+        Node(package='robot_state_publisher', executable='robot_state_publisher', output='screen',
+             parameters=[{'robot_description': desc, 'use_sim_time': use_sim_time}]),
     ])

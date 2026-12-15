@@ -1,17 +1,17 @@
 """Jetson-side driver for the ESP32 base controller (micro-ROS over USB serial).
 
 The ESP32 (firmware/esp32_base) talks to micro_ros_agent and exposes raw topics
-under /esp32/*. This node converts them into the standard driver-layer topics that
-the rest of the stack uses - exactly the topics the Gazebo bridge publishes in sim.
+under /esp32/*. This node converts them into the driver-layer topics that the rest of
+the stack uses - exactly the topics the Gazebo bridge + sonar_range_node publish in sim.
 
 Sub:  /cmd_vel              geometry_msgs/Twist        [m/s, rad/s]
       /esp32/wheel_ticks    std_msgs/Int32MultiArray   [left, right] cumulative encoder counts, 50 Hz
       /esp32/imu            sensor_msgs/Imu            BNO085 game-rotation-vector + gyro + accel, 100 Hz
       /esp32/sonar          std_msgs/Float32MultiArray [left, center, right] [m], <0 = no echo, 20 Hz
 Pub:  /esp32/wheel_cmd      std_msgs/Float32MultiArray [left, right] wheel speed setpoints [rad/s], 20 Hz
-      /wheel/joint_states   sensor_msgs/JointState     position [rad], velocity [rad/s]
+      /joint_states         sensor_msgs/JointState     position [rad], velocity [rad/s]
       /imu/data             sensor_msgs/Imu            frame imu_link, with covariances
-      /sonar/{left,center,right}  sensor_msgs/Range    [m]
+      /sonar/{left,center,right}/range  sensor_msgs/Range  [m], max_range = no echo
 """
 import math
 
@@ -27,9 +27,9 @@ class BaseDriver(Node):
     def __init__(self):
         super().__init__('base_driver')
         p = self.declare_parameter
-        p('wheel_radius', 0.0325)             # [m]
-        p('wheel_separation', 0.236)          # [m]
-        p('ticks_per_rev', 1496.0)            # encoder counts per WHEEL revolution (x4 quadrature x gear ratio)
+        p('wheel_radius', 0.0445)             # [m]
+        p('wheel_separation', 0.2608)          # [m]
+        p('ticks_per_rev', 1496.0)            # encoder counts per WHEEL revolution (x4 quadrature x gear ratio) - measure
         p('invert_left', False)
         p('invert_right', True)               # mirrored motor
         p('max_wheel_speed', 15.0)            # [rad/s] (25GA370 ~ 140 rpm at 12 V)
@@ -48,9 +48,9 @@ class BaseDriver(Node):
         self.last_cmd = Twist()
         self.last_cmd_t = -1e9
         self.prev_ticks = None
-        self.js_pub = self.create_publisher(JointState, '/wheel/joint_states', 20)
+        self.js_pub = self.create_publisher(JointState, '/joint_states', 20)
         self.imu_pub = self.create_publisher(Imu, '/imu/data', 50)
-        self.sonar_pubs = [self.create_publisher(Range, f'/sonar/{n}', 10) for n in ('left', 'center', 'right')]
+        self.sonar_pubs = [self.create_publisher(Range, f'/sonar/{n}/range', 10) for n in ('left', 'center', 'right')]
         self.wheel_pub = self.create_publisher(Float32MultiArray, '/esp32/wheel_cmd', 10)
         self.create_subscription(Twist, '/cmd_vel', self.on_cmd, 10)
         self.create_subscription(Int32MultiArray, '/esp32/wheel_ticks', self.on_ticks, qos_profile_sensor_data)
@@ -121,7 +121,7 @@ class BaseDriver(Node):
             r.field_of_view = self.g('sonar_fov')
             r.min_range, r.max_range = self.g('sonar_min'), self.g('sonar_max')
             d = m.data[i]
-            r.range = float(d) if r.min_range <= d <= r.max_range else math.inf
+            r.range = float(d) if r.min_range <= d < r.max_range else r.max_range   # same as sim: max = no echo
             pub.publish(r)
 
 

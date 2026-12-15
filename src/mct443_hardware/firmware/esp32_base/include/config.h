@@ -34,7 +34,7 @@
 #define PWM_BITS         10
 #define PWM_MAX          1023
 #define PWM_MIN_MOVE     260      // deadband of the L298N + gearbox (tune)
-#define TICKS_PER_REV    1496.0f  // x4 quadrature counts per WHEEL rev = 4 * 11 PPR * 34:1 (check gearbox)
+#define TICKS_PER_REV    1496.0f  // x4 quadrature counts per WHEEL rev (JGA25-370: check PPR x gear ratio on the label)
 #define CTRL_HZ          100
 #define KP 18.0f
 #define KI 120.0f
