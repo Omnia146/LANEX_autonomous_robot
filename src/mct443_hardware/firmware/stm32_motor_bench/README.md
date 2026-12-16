@@ -152,6 +152,31 @@ feed-forward the robot's speed loop needs (`KFF` and `PWM_MIN_MOVE` in `../esp32
 
 Commit the CSV and PNG from your bench run to `docs/` so the numbers stay with the firmware.
 
+## One-command bench test
+
+`tools/bench_test.py` runs every acceptance check below in order, tells you what to do at each step, and
+prints PASS/FAIL per check plus an overall result:
+
+```bash
+pip install pyserial matplotlib
+python3 tools/bench_test.py --port /dev/ttyACM0                  # with a tachometer (COM5 on Windows)
+python3 tools/bench_test.py --port /dev/ttyACM0 --method count   # no tachometer: count turns for 30 s
+python3 tools/bench_test.py --port /dev/ttyACM0 --skip reset,estop   # rerun only some steps
+```
+
+| Step | What you do | What the script checks |
+|---|---|---|
+| reset | press RESET | boot banner `motor OFF`, duty 0, speed 0 for 2 s, you confirm no twitch |
+| estop | press B1 while the motor runs | `E-STOP` reported, speed 0 after it |
+| direction | watch | + duty gives + rpm and − duty gives − rpm (otherwise tells you to swap A/B) |
+| gear | turn the output shaft 10 turns by hand | 10.00 ± 1 % turns counted; if not, prints the `GEAR_RATIO` to put in `config.h` |
+| speed | read the tachometer, or count turns | firmware rpm vs reference at 50, 75, 100 % of the duty cap and in reverse: error < 5 % |
+| sweep | wait about 3 min | full duty sweep both ways, CSV + plot with the dead zone |
+
+Everything is saved in `bench_results/<date_time>/`: `report.md` (the PASS/FAIL table, ready to paste into a
+PR), `sweep.csv`, `duty_vs_speed.png` and `serial.log`. Ctrl+C at any point stops the motor. The manual
+steps below are the same checks, if you prefer a serial terminal.
+
 ## Acceptance tests
 
 ### 1. Motor stays off at reset
@@ -205,6 +230,11 @@ Record the results in this table and commit it:
   the B1 interrupt return CCR1 and both inputs to 0; with encoder counts injected into TIM2, `m 1000` reported
   1500 counts in 1.000 s = 60.16 rpm, `p` after 14960 counts reported 10.000 rev, and a backwards count
   across the 32-bit wrap gave the correct negative speed.
+- `tools/bench_test.py` dry run against the firmware in Renode, with a simulated motor (a hook on the TIM4
+  interrupt advances TIM2 from the PWM duty and direction pins, with a 12 % dead zone) and scripted answers:
+  e-stop, direction, gear (10.000 turns), speed (about 1 % error against the scripted tachometer) and sweep +
+  plot all pass, and the report is written. The reset step can't be emulated (Renode can't reset this core
+  cleanly), so it was skipped there.
 - Not checked: the real PWM waveform, encoder-mode counting (Renode does not model it), and anything on the
   bench. Those are the acceptance tests above.
 
@@ -216,6 +246,7 @@ include/speed.h         speed math shared with the host test
 include/hw.h, src/hw.c  clock, PWM, encoder, sampler, UART, e-stop (registers)
 src/main.c              sampling, streaming, measure, sweep, command line
 src/syscalls.c          newlib stubs
+tools/bench_test.py     guided acceptance test of everything, PASS/FAIL report
 tools/run_sweep.py      runs the sweep over serial, writes CSV
 tools/plot_duty_speed.py  duty vs speed plot with the dead zone
 test/test_speed.c       host unit test (make test)

@@ -6,3 +6,4 @@ __pycache__/
 .pio/
 .vscode/
 .cmsis/
+bench_results/

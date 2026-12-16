@@ -112,7 +112,9 @@ static void service(void)
 }
 
 // Waits while servicing the stream. Returns 0 if a key was pressed or B1 e-stop hit (abort).
-static int abort_requested(void) { return uart_getc() >= 0 || hw_motor_estopped(); }
+// Only a NEW e-stop aborts: "m" still works after an e-stop (to check the motor really stopped).
+static int s_estop_at_start;
+static int abort_requested(void) { return uart_getc() >= 0 || (hw_motor_estopped() && !s_estop_at_start); }
 
 static int wait_ms(uint32_t ms)
 {
@@ -177,6 +179,7 @@ static void cmd_info(void)
 static void cmd_measure(uint32_t ms)
 {
     int32_t counts; uint32_t ticks;
+    s_estop_at_start = hw_motor_estopped();
     if (!measure(ms_to_samples(ms), &counts, &ticks)) {
         hw_motor_set_permille(0);
         say("# aborted, motor stopped");
@@ -217,6 +220,7 @@ static void cmd_sweep(int step_pct, uint32_t settle_ms, uint32_t meas_ms)
     int32_t max = duty_pct_to_permille(MAX_DUTY_PCT) / step * step;   // top point on the step grid
     uint32_t n = ms_to_samples(meas_ms);
     hw_motor_arm();
+    s_estop_at_start = 0;
     o_str("# sweep step_pct="); o_int(step_pct); o_str(" settle_ms="); o_int((long)settle_ms);
     o_str(" measure_ms="); o_int((long)meas_ms); o_str(" cpr="); o_fix(COUNTS_PER_REV, 1);
     o_str(" speed_hz="); o_int(SPEED_HZ);
