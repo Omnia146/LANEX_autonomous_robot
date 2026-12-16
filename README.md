@@ -77,6 +77,7 @@ src/
 ├── mct443_localization  mct443_localization (encoder + IMU EKF), wheel_odometry (real robot /odom)
 ├── mct443_dashboard     debug_gui (Qt dashboard) + localization tab
 ├── mct443_hardware      base_driver (Jetson side) + firmware/esp32_base (PlatformIO, micro-ROS)
+│                        + firmware/stm32_motor_bench (Nucleo bench: PWM, encoder speed, duty vs speed sweep)
 └── mct443_bringup       bringup.launch.py, task1/task2.launch.py, config/sim.yaml, config/robot.yaml
 ```
 

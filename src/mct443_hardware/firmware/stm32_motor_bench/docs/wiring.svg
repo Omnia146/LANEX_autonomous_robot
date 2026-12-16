@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="500" viewBox="0 0 920 500" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <rect width="920" height="500" fill="#ffffff"/>
+  <text x="20" y="30" font-size="17" font-weight="bold" fill="#191919">Motor bench wiring: Nucleo-64 (STM32F401RE) + L298N-style H-bridge</text>
+
+  <!-- Nucleo -->
+  <rect x="20" y="70" width="250" height="400" rx="8" fill="#f4f8fd" stroke="#257de0" stroke-width="2"/>
+  <text x="145" y="95" text-anchor="middle" font-weight="bold" fill="#191919">STM32 Nucleo-64</text>
+  <text x="145" y="112" text-anchor="middle" fill="#666666" font-size="11">USB to PC: power + UART 115200 (ST-LINK)</text>
+  <g fill="#191919" text-anchor="end">
+    <text x="262" y="155">D7 · PA8 · TIM1_CH1 PWM</text>
+    <text x="262" y="195">D4 · PB5 · IN1 / DIR</text>
+    <text x="262" y="235">D5 · PB4 · IN2</text>
+    <text x="262" y="275">GND</text>
+    <text x="262" y="325">A0 · PA0 · TIM2_CH1</text>
+    <text x="262" y="365">A1 · PA1 · TIM2_CH2</text>
+    <text x="262" y="405">3V3</text>
+    <text x="262" y="445">GND</text>
+  </g>
+  <text x="32" y="462" fill="#666666" font-size="11">B1 blue button = e-stop · LD2 = motor driven</text>
+
+  <!-- H-bridge control wires -->
+  <g stroke="#257de0" stroke-width="2.5" fill="none">
+    <path d="M270 150 H560"/><path d="M270 190 H560"/><path d="M270 230 H560"/>
+  </g>
+  <path d="M270 270 H560" stroke="#191919" stroke-width="2.5"/>
+
+  <!-- pull-downs: resistor + ground mark under each control wire -->
+  <g stroke="#666666" stroke-width="1.5" fill="#ffffff">
+    <path d="M330 150 v6"/><rect x="325" y="156" width="10" height="14"/><path d="M330 170 v5 M323 175 h14 M326 178 h8"/>
+    <path d="M380 190 v6"/><rect x="375" y="196" width="10" height="14"/><path d="M380 210 v5 M373 215 h14 M376 218 h8"/>
+    <path d="M430 230 v6"/><rect x="425" y="236" width="10" height="14"/><path d="M430 250 v5 M423 255 h14 M426 258 h8"/>
+  </g>
+  <text x="290" y="297" fill="#666666" font-size="11">3 x 10 kΩ pull-downs to GND keep the motor off during reset</text>
+
+  <!-- supply -->
+  <rect x="560" y="45" width="170" height="48" rx="8" fill="#ffffff" stroke="#191919" stroke-width="2"/>
+  <text x="645" y="65" text-anchor="middle" font-weight="bold">12 V bench supply</text>
+  <text x="645" y="82" text-anchor="middle" fill="#666666" font-size="11">current limit ≤ motor stall current</text>
+  <path d="M610 93 V120" stroke="#ec4647" stroke-width="2.5"/>
+  <path d="M690 93 V120" stroke="#191919" stroke-width="2.5"/>
+  <text x="604" y="111" text-anchor="end" font-size="11" fill="#ec4647">+12V</text>
+  <text x="696" y="111" font-size="11">GND</text>
+
+  <!-- H-bridge -->
+  <rect x="560" y="120" width="170" height="170" rx="8" fill="#fef4ee" stroke="#f47230" stroke-width="2"/>
+  <text x="645" y="140" text-anchor="middle" font-weight="bold" fill="#191919">H-bridge</text>
+  <g fill="#191919">
+    <text x="570" y="155">ENA (PWM)*</text>
+    <text x="570" y="195">IN1</text>
+    <text x="570" y="235">IN2</text>
+    <text x="570" y="275">GND</text>
+    <text x="720" y="175" text-anchor="end">OUT1</text>
+    <text x="720" y="215" text-anchor="end">OUT2</text>
+  </g>
+  <text x="290" y="488" fill="#666666" font-size="11">* L298N boards: remove the ENA jumper so D7 controls the enable pin</text>
+
+  <!-- motor -->
+  <g stroke="#f47230" stroke-width="2.5" fill="none"><path d="M730 170 H790"/><path d="M730 210 H790"/></g>
+  <circle cx="830" cy="190" r="42" fill="#ffffff" stroke="#191919" stroke-width="2"/>
+  <text x="830" y="186" text-anchor="middle" font-weight="bold">M</text>
+  <text x="830" y="203" text-anchor="middle" font-size="11" fill="#666666">DC motor</text>
+
+  <!-- encoder -->
+  <rect x="760" y="300" width="140" height="160" rx="8" fill="#effaf7" stroke="#00a888" stroke-width="2"/>
+  <text x="836" y="262" font-size="11" fill="#666666">shaft</text>
+  <g fill="#191919">
+    <text x="770" y="325">A</text><text x="770" y="365">B</text><text x="770" y="405">VCC</text><text x="770" y="445">GND</text>
+  </g>
+  <text x="890" y="325" text-anchor="end" font-weight="bold">Encoder</text>
+  <path d="M830 232 V300" stroke="#666666" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <g stroke="#00a888" stroke-width="2.5" fill="none"><path d="M270 320 H760"/><path d="M270 360 H760"/></g>
+  <path d="M270 400 H760" stroke="#ec4647" stroke-width="2.5"/>
+  <path d="M270 440 H760" stroke="#191919" stroke-width="2.5"/>
+  <text x="300" y="393" fill="#666666" font-size="11">3.3 V encoder supply (or 5 V with A/B divided to 3.3 V, see README)</text>
+</svg>
