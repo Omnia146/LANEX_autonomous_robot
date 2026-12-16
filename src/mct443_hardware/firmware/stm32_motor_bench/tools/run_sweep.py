@@ -24,9 +24,11 @@ def main() -> int:
     ap.add_argument("--step", type=int, default=2, help="duty step in %% (default 2)")
     ap.add_argument("--settle", type=int, default=800, help="settle time per point, ms")
     ap.add_argument("--measure", type=int, default=700, help="measuring window per point, ms")
+    ap.add_argument("--max-duty", type=float, default=57.1,
+                    help="MAX_DUTY_PCT from config.h, only used for the time estimate")
     a = ap.parse_args()
 
-    points = 2 * (2 * (100 // a.step) + 1)
+    points = 2 * (2 * int(a.max_duty // a.step) + 1)
     eta = points * (a.settle + a.measure) / 1000
     print(f"sweep: {points} points, about {eta / 60:.1f} min. Ctrl+C aborts and stops the motor.")
 

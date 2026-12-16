@@ -194,8 +194,9 @@ void hw_encoder_init(void)
 {
     RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
     (void)RCC->APB1ENR;
-    gpio_cfg(GPIOA, 0u, GPIO_AF, 1u, PULL_UP);   // pull-ups suit open-collector Hall encoders
-    gpio_cfg(GPIOA, 1u, GPIO_AF, 1u, PULL_UP);
+    // PA0/PA1 are 5 V tolerant (FT) as long as their internal pull-ups are off (ENCODER_PULLUP 0).
+    gpio_cfg(GPIOA, 0u, GPIO_AF, 1u, ENCODER_PULLUP ? PULL_UP : PULL_NONE);
+    gpio_cfg(GPIOA, 1u, GPIO_AF, 1u, ENCODER_PULLUP ? PULL_UP : PULL_NONE);
     TIM2->CR1   = 0;
     TIM2->PSC   = 0;
     TIM2->ARR   = 0xFFFFFFFFu;

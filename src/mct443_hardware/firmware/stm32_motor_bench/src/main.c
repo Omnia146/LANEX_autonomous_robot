@@ -153,7 +153,7 @@ static void set_duty(float pct)
 static void cmd_help(void)
 {
     say("# commands (one per line):");
-    say("#   d <pct>        set duty -100..100 (sign = direction), re-arms after an e-stop");
+    say("#   d <pct>        set duty -100..100 (sign = direction, clamped to max_duty), re-arms after an e-stop");
     say("#   s              stop (duty 0, coast)");
     say("#   t              toggle stream: S,t_ms,duty_pct,count,delta,rpm_inst,rpm_avg");
     say("#   m [ms]         average speed over ms (default 5000): M,duty_pct,rpm,counts,window_s");
@@ -169,7 +169,8 @@ static void cmd_info(void)
     o_str(" cpr="); o_fix(COUNTS_PER_REV, 1);
     o_str(" speed_hz="); o_int(SPEED_HZ);
     o_str(" pwm_hz="); o_int(PWM_FREQ_HZ);
-    o_str(" driver="); o_str(DRIVER_MODE == DRIVER_PWM_DIR ? "pwm_dir" : "en_in1_in2");
+    o_str(" max_duty="); o_fix(MAX_DUTY_PCT, 1);
+    o_str("% driver="); o_str(DRIVER_MODE == DRIVER_PWM_DIR ? "pwm_dir" : "en_in1_in2");
     o_end();
 }
 
@@ -213,12 +214,13 @@ static void cmd_sweep(int step_pct, uint32_t settle_ms, uint32_t meas_ms)
 {
     if (step_pct < 1 || step_pct > 50) { say("# step must be 1..50 %"); return; }
     int32_t step = step_pct * 10;
-    int32_t max = duty_pct_to_permille(MAX_DUTY_PCT);
+    int32_t max = duty_pct_to_permille(MAX_DUTY_PCT) / step * step;   // top point on the step grid
     uint32_t n = ms_to_samples(meas_ms);
     hw_motor_arm();
     o_str("# sweep step_pct="); o_int(step_pct); o_str(" settle_ms="); o_int((long)settle_ms);
     o_str(" measure_ms="); o_int((long)meas_ms); o_str(" cpr="); o_fix(COUNTS_PER_REV, 1);
-    o_str(" speed_hz="); o_int(SPEED_HZ); o_end();
+    o_str(" speed_hz="); o_int(SPEED_HZ);
+    o_str(" max_duty="); o_fix(max / 10.0f, 1); o_end();
     say("# W,pass,duty_pct,rpm,counts,window_s");
     int ok = 1;
     for (int dir = 1; dir >= -1 && ok; dir -= 2) {

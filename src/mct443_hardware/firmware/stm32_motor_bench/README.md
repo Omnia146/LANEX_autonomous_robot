@@ -14,6 +14,11 @@ CMSIS code, no HAL.
 
 Boards: Nucleo-F401RE (default), F411RE and F446RE use the same pins and also run at 84 MHz here.
 
+Motor: **JGA25-371, 6 V, 170 rpm, magnetic (Hall) encoder**: 11 pulses per channel per motor turn, 1:34
+gearbox, so 11 × 4 × 34 = **1496 counts per output turn**. Encoder powered from 5 V. On the 12 V bench supply the
+firmware caps the duty at **57 %** so the motor never sees more than its rated 6 V on average (see *Supply
+and duty cap*). Expect about 170 rpm unloaded at the top of the sweep.
+
 ## Wiring
 
 ![wiring diagram](docs/wiring.svg)
@@ -23,10 +28,15 @@ Boards: Nucleo-F401RE (default), F411RE and F446RE use the same pins and also ru
 | PA8 | D7 | TIM1_CH1 PWM, 20 kHz | H-bridge EN / ENA / PWM (remove the ENA jumper on an L298N) |
 | PB5 | D4 | IN1 (or DIR) | H-bridge IN1 |
 | PB4 | D5 | IN2 | H-bridge IN2 (unused in PWM/DIR mode) |
-| PA0 | A0 | TIM2_CH1 | encoder A |
-| PA1 | A1 | TIM2_CH2 | encoder B |
-| 3V3, GND | | | encoder VCC and GND |
+| PA0 | A0 | TIM2_CH1 | encoder A (C1, often yellow) |
+| PA1 | A1 | TIM2_CH2 | encoder B (C2, often green) |
+| 5V, GND | | | encoder VCC (often blue) and GND (often white) |
 | GND | | | H-bridge logic GND and supply GND (one common ground) |
+
+Motor side: motor + (M1, often red) to H-bridge OUT1, motor − (M2, often black) to OUT2. The 12 V supply goes
+to the H-bridge `+12V` and `GND` terminals. Wire colours differ between sellers: go by the labels printed on the
+encoder board (M1, GND, C1, C2, VCC/3.3V, M2) when there are any. If `d 30` gives a negative speed, swap C1/C2
+or set `ENCODER_INVERT 1`; if you want the motor itself to turn the other way, swap M1/M2.
 | PA2/PA3 | | USART2 | nothing to wire: it is the ST-LINK virtual COM port on the USB cable |
 | PC13 | B1 (blue button) | e-stop | on board |
 | PA5 | LD2 (green LED) | motor driven | on board |
@@ -37,20 +47,41 @@ Notes:
   `main()` runs, the STM32 pins float. A floating TTL input on an L298N tends to read high, so without
   pull-downs the motor can twitch or run at reset. The firmware also turns on the internal pull-downs, but only
   once it is running.
-- **Encoder supply.** Power the encoder from 3V3 if it works at 3.3 V (most Hall encoders do). If it needs 5 V,
-  put a divider (for example 10 kΩ / 20 kΩ) on A and B, or use open-collector outputs with the internal pull-ups
-  (they are enabled on PA0/PA1). Treat PA0/PA1 as 3.3 V inputs.
+- **Encoder supply.** Power the encoder from the Nucleo's 5V pin. PA0 and PA1 are 5 V tolerant (FT in the
+  STM32F401RE datasheet pin table) as long as their internal pull-ups are off, which is the default
+  (`ENCODER_PULLUP 0`); the encoder board has its own pull-ups. No divider needed.
 - **Driver type** is set in `include/config.h`: `DRIVER_EN_IN1_IN2` (L298N, L293D, TB6612 with STBY high,
   default) or `DRIVER_PWM_DIR` (Cytron MD10C/MD13S style, D4 = DIR).
-- **Supply.** Set the bench supply current limit at or below the motor's stall current. Keep the motor
-  clamped: the sweep runs to 100 % in both directions.
+- **Supply.** Set the bench supply current limit to about 1 A, roughly the stall current of this motor
+  size. Keep the motor clamped: the sweep runs to the duty cap in both directions.
+
+## Supply and duty cap (6 V motor, 12 V supply)
+
+The average voltage the motor sees is `duty × (supply − H-bridge drop)`. An L298N drops about 1.5–3 V, so on 12 V
+the motor gets about 10.5 V at 100 % duty, which overdrives a 6 V motor. `include/config.h` computes the cap:
+
+```c
+#define SUPPLY_V       12.0f
+#define DRIVER_DROP_V  1.5f    // L298N; about 0.2f for MOSFET drivers (TB6612, DRV8871)
+#define MOTOR_RATED_V  6.0f
+// MAX_DUTY_PCT = 100 x 6 / (12 - 1.5) = 57.1 %
+```
+
+Every `d` command and the sweep are clamped to it (`d 100` gives 57.1 %), and the boot banner prints `max_duty=`.
+The 1.5 V drop is the low end of the L298N range, so the real motor voltage at the cap is at or below 6 V.
+
+If you can, the better option is to set the bench supply to about 7.5 V and change `SUPPLY_V` to `7.5f`.
+The cap then becomes 100 %, and the sweep covers the full duty range with 2.5× finer voltage steps around
+the dead zone. With a MOSFET driver, set `DRIVER_DROP_V` to `0.2f` as well.
 
 ## Configure
 
 Everything is in `include/config.h`. Set these before trusting any speed number:
 
-- `ENCODER_PPR`: pulses per channel per motor turn (11 for the usual JGA25-370 Hall encoder).
-- `GEAR_RATIO`: motor turns per output turn (34 for the 1:34 gearbox; `1.0f` for a bare motor).
+- `ENCODER_PPR`: pulses per channel per motor turn (11 for the JGA25-371 Hall encoder).
+- `GEAR_RATIO`: motor turns per output turn. 34 for the 6 V / 170 rpm version, but sellers also print it as
+  1:35, and that 3 % difference alone uses up most of the 5 % budget. Confirm it with the manual count.
+- `SUPPLY_V`, `DRIVER_DROP_V`, `MOTOR_RATED_V`: set the duty cap (above).
 - `ENCODER_INVERT`: set to 1 if `d 30` gives a negative speed.
 
 `COUNTS_PER_REV = ENCODER_PPR × 4 × GEAR_RATIO` (default 1496) is counts per **output shaft** turn, and all
@@ -94,7 +125,7 @@ oscillator (±1 %); that still meets 5 %, but if you want HSE check the MCO sold
 | `t` | toggle streaming of every speed sample (100 per second) | `S,t_ms,duty_pct,count,delta,rpm_inst,rpm_avg` |
 | `m [ms]` | average speed over a window (default 5000 ms) | `M,duty_pct,rpm,counts,window_s` |
 | `z` / `p` | zero / print the position | `P,count,rev` |
-| `sweep [step] [settle_ms] [measure_ms]` | duty sweep in both directions (defaults 2 %, 800 ms, 700 ms, about 5 min) | `W,pass,duty_pct,rpm,counts,window_s` |
+| `sweep [step] [settle_ms] [measure_ms]` | duty sweep in both directions up to the duty cap (defaults 2 %, 800 ms, 700 ms, about 3 min at a 57 % cap) | `W,pass,duty_pct,rpm,counts,window_s` |
 | `i`, `h` | info, help | |
 
 Any key during `m` or `sweep` aborts it and stops the motor. The blue B1 button is a latched e-stop from an
@@ -112,8 +143,8 @@ python3 tools/run_sweep.py --port /dev/ttyACM0 --out docs/sweep.csv       # COMx
 python3 tools/plot_duty_speed.py docs/sweep.csv -o docs/duty_vs_speed.png
 ```
 
-The sweep runs four passes: `fwd_up` (0 → +100 %), `fwd_down` (+100 → 0 %), `rev_up` (0 → −100 %) and
-`rev_down` (−100 → 0 %). The plot shades the dead zone between the reverse and forward **start duty** (lowest
+The sweep runs four passes up to the duty cap (shown here for a 100 % cap): `fwd_up` (0 → +100 %),
+`fwd_down` (+100 → 0 %), `rev_up` (0 → −100 %) and `rev_down` (−100 → 0 %). The plot shades the dead zone between the reverse and forward **start duty** (lowest
 duty that starts the motor from rest on a rising sweep) and marks the **stop duty** (lowest duty that keeps it
 turning on a falling sweep) with dashed lines. The two differ because static friction is higher than kinetic
 friction. The script also prints a line fit `rpm = k × (|duty| − d0)` for each direction, which is the
@@ -145,7 +176,8 @@ Static count (checks `COUNTS_PER_REV`):
 
 Running, against a tachometer (optical tachometer with reflective tape on the output shaft or wheel):
 
-1. `d 30`, wait 2 s, `m 5000`. Read the tachometer at the same time. Repeat at `d 60`, `d 100`, `d -60`.
+1. `d 30`, wait 2 s, `m 5000`. Read the tachometer at the same time. Repeat at `d 45`, `d 57`, `d -45`
+   (with a 7.5 V supply: `d 50`, `d 80`, `d 100`, `d -80`).
 2. Error = |firmware rpm − tachometer rpm| / tachometer rpm. Must be below 5 % at every point.
 
 Running, by manual count (no tachometer): run at a low duty where you can count turns (`d 20`), start
@@ -157,13 +189,15 @@ Record the results in this table and commit it:
 | Duty | Firmware rpm (`m`) | Reference rpm | Method | Error |
 |---|---|---|---|---|
 | +30 % | | | | |
-| +60 % | | | | |
-| +100 % | | | | |
-| −60 % | | | | |
+| +45 % | | | | |
+| +57 % | | | | |
+| −45 % | | | | |
 
 ## What was checked without hardware
 
 - Builds clean (`-Wall -Wextra`) with arm-none-eabi-gcc 13.2 for the STM32F401RE: 33 KB flash, 4.9 KB RAM.
+- Duty cap: in the emulator `d 100` gives TIM1_CCR1 = 2398 of 4200 (57.1 %), and the sweep tops out on its
+  step grid below the cap.
 - `make test`: wrap-around of the 32-bit counter in both directions, rpm conversion, duty clamping, compare
   values.
 - Run in the Renode STM32F4 emulator: boot banner and commands over USART2; after boot TIM1_CCR1 = 0 and

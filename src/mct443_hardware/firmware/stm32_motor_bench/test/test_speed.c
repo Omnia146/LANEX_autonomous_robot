@@ -25,6 +25,10 @@ int main(void)
     CHECK(duty_pct_to_permille(250.0f) == (int32_t)(MAX_DUTY_PCT * 10.0f + 0.5f));
     CHECK(duty_pct_to_permille(-250.0f) == -(int32_t)(MAX_DUTY_PCT * 10.0f + 0.5f));
 
+    // 6 V motor on a 12 V supply with a 1.5 V L298N drop: average motor voltage capped at 6 V
+    CHECK(MAX_DUTY_PCT > 57.0f && MAX_DUTY_PCT < 57.2f);
+    CHECK(duty_pct_to_permille(100.0f) == 571);
+
     // compare values for a 20 kHz period at 84 MHz (ARR = 4199)
     CHECK(permille_to_ccr(0, 4199) == 0);
     CHECK(permille_to_ccr(1000, 4199) == 4200);   // CCR > ARR = 100 % on
