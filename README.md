@@ -38,8 +38,8 @@ Needs Ubuntu 24.04, [ROS 2 Jazzy](https://docs.ros.org/en/jazzy/Installation.htm
 sudo apt install ros-jazzy-ros-gz ros-jazzy-xacro ros-jazzy-robot-state-publisher ros-jazzy-tf2-ros \
   ros-jazzy-rqt-image-view ros-jazzy-python-qt-binding ros-jazzy-teleop-twist-keyboard \
   python3-opencv python3-numpy python3-colcon-common-extensions
-git clone https://github.com/Omnia146/lanex-autonomous-robot.git
-cd lanex-autonomous-robot/simulation_ws
+git clone https://github.com/Omnia146/LANEX_autonomous_robot.git
+cd LANEX_autonomous_robot/simulation_ws
 source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install
 
@@ -96,7 +96,7 @@ How its programs work, results and open points: [docs/real_car_software.md](docs
 |---|---|
 | Computer | Raspberry Pi 4, 8 GB |
 | Motor and sensor controller | ESP32, connected by UART |
-| Camera | ZED Mini, as a plain USB camera (no ZED SDK); depth is calculated on the Pi |
+| Camera | ZED Mini, as a plain USB camera (no ZED SDK); the Pi calculates depth from it, and obstacles are found in the depth picture |
 | Drive | 2 encoder gear motors, L298N driver, 1501 encoder counts per wheel turn |
 | Other sensors | MPU6050 IMU, VL53L0X distance sensor |
 
@@ -111,7 +111,8 @@ An `rqt_graph` export is in [docs/images/lanex_rqt_graph.png](docs/images/lanex_
 |---|---|---|
 | `/zed/zed_node/left/image_rect_color` | sensor_msgs/Image | camera → `lane_detector` |
 | `/lane/lines` | std_msgs/Float32MultiArray | `lane_detector` → `lane_follower`, `lanex_localization`; one row per tape line |
-| `/sonar/{left,center,right}/range` | sensor_msgs/Range | distance sensors → `lane_follower` |
+| `/sonar/{left,center,right}/range` | sensor_msgs/Range | distance sensors → `lane_follower` (simulation) |
+| `/camera/obstacle/range` | sensor_msgs/Range | depth camera → control page and `lane_follower` (real robot) |
 | `/joint_states`, `/imu/data` | sensor_msgs | encoders and IMU → odometry, `lanex_localization` |
 | `/odom` | nav_msgs/Odometry | wheel odometry → `lane_follower` |
 | `/cmd_vel` | geometry_msgs/Twist | `lane_follower` → motors |
@@ -121,7 +122,8 @@ An `rqt_graph` export is in [docs/images/lanex_rqt_graph.png](docs/images/lanex_
 
 1. **Perception:** the picture becomes a view from above, and the tape lines are found in it.
 2. **Control:** in the simulation, pure pursuit to the lane centre plus an integral term that removes a constant steering bias.
-3. **Obstacles:** in Task 2 the robot changes lane when the distance sensor sees a box ahead.
+3. **Obstacles:** in Task 2 the robot changes lane when it sees a box ahead: with the depth camera on the real robot, with the
+   sonars in the simulation.
 4. **State estimation:** an EKF joins encoders, gyro and the lane direction from the camera. It is shown on the dashboard and does not
    steer the robot.
 
