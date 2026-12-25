@@ -3,5 +3,12 @@ install/
 log/
 __pycache__/
 *.pyc
-.pio/
 .vscode/
+*.bin
+simulation_ws/test_tools/results/
+# MATLAB
+slprj/
+*.slxc
+*.autosave
+*.asv
+*.mp4

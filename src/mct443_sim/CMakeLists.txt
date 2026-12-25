@@ -1,6 +1,0 @@
-cmake_minimum_required(VERSION 3.8)
-project(mct443_sim)
-find_package(ament_cmake REQUIRED)
-install(DIRECTORY launch worlds config DESTINATION share/${PROJECT_NAME})
-install(PROGRAMS scripts/sonar_range_node.py scripts/generate_track_worlds.py DESTINATION lib/${PROJECT_NAME})
-ament_package()

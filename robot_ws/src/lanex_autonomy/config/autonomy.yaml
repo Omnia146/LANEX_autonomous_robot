@@ -1,0 +1,46 @@
+# LANEX autonomy parameters (same file for the simulation and the real robot)
+lanex_autonomy:
+  ros__parameters:
+    image_topic: /zed/zed_node/left/image_rect_color
+    camera_info_topic: /zed/zed_node/left/camera_info
+    odom_topic: /odom                 # real robot: your wheel odometry, or /zed/zed_node/odom
+    base_frame: base_footprint
+    # fallback camera pose if there is no TF from base_frame to the camera frame
+    cam_x: 0.1845
+    cam_y: 0.0315
+    cam_z: 0.2018
+    cam_pitch_deg: 0.0
+    lane_pitch: 0.448                 # tape centre to tape centre (40 cm lane + 48 mm tape)
+    start_lane: right
+    autostart: false                  # true = drive as soon as the lanes are seen
+    speed: 0.25
+    change_speed: 0.20
+    lookahead: 0.70
+    change_lookahead: 0.80
+    max_angular: 1.5
+    obstacle_trigger: 1.0             # centre sonar distance that starts a lane change
+    change_cooldown: 1.2              # m to drive after a lane change before the next one may trigger
+    line_lost_stop: 0.7               # s without tape -> DONE (end of the track)
+    dark_threshold: 70                # grey level (0-255) below which a pixel counts as tape
+    manual_timeout: 0.4               # s without a manual command -> the robot stops
+    max_manual_speed: 0.6
+
+lanex_localization:
+  ros__parameters:
+    wheel_radius: 0.0445              # must match the robot (CAD robot: 89 mm over the spikes; placeholder 0.0325)
+    wheel_separation: 0.22            # distance between the wheel centres (new 250 mm chassis; Dec 15 CAD 0.2608)
+    left_joint: left_wheel_joint
+    right_joint: right_wheel_joint
+    imu_topic: /imu/data
+    joint_topic: /joint_states
+    # simulated sensor errors = the weeding robot's values (agri_localization_node + its laser experiments).
+    # REAL ROBOT: set all six to 0, the real sensors have their own errors.
+    gyro_noise: 0.2                   # deg/s, 1-sigma
+    gyro_bias: 0.05                   # deg/s
+    compass_noise: 2.0                # deg, 1-sigma on the IMU heading
+    compass_bias: 0.0                 # deg
+    enc_noise: 0.02                   # m/s, 1-sigma on each wheel's speed
+    enc_scale_error: 1.0              # %, wheels look 1 % bigger than they are
+    use_imu: true
+    use_compass: true                 # false = gyro only, no absolute heading
+    use_enc: true

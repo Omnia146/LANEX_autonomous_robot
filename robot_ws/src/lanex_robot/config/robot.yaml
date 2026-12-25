@@ -1,0 +1,51 @@
+# LANEX real robot (lanex_robot/launch/robot.launch.py). Values marked MEASURE come from the hardware tests.
+lanex_base_bridge:
+  ros__parameters:
+    sonars: ['center']            # ultrasonics fitted on the robot: left, center, right. Others are ignored (an empty input
+                                  # gives random readings). Keep the list under web_gui below the same
+    port: ''                      # '' = ESP32 on USB if plugged, else the Pi's UART /dev/serial0 or /dev/ttyAMA0 (pins 8/10)
+    baud: 115200
+    wheel_radius: 0.0374          # m, effective: 4.00 m by encoders was 3.36 m on the floor (2026-12-22)
+    wheel_separation: 0.22        # m, wheel centre to wheel centre. MEASURE on the robot
+    ticks_per_rev: 1501.0         # x4 encoder counts per wheel turn. MEASURE with the test sketch's 'c'
+    max_wheel_speed: 26.2         # rad/s (250 rpm, 0.98 m/s: the motors' rated speed), commands above are scaled down
+    publish_odom: true            # /odom is calculated here; the wheel_odometry program is not started
+    cmd_timeout: 0.3              # s without /cmd_vel -> wheels stop
+    imu_upside_down: true         # the MPU6050 reads -9.8 m/s2 on z at rest: mounted chips down
+    gyro_scale: [1.02223, 1.02168]   # true / measured turn, left and right: IMU calibration of 2026-12-19 (5 turns by
+                                  # hand each way, MCT443_IMU_Calibration step 4). Check with 5 turns on this mounting
+    speed_gains: [0.0]            # [kff, kp, ki, pwm_min] to override the firmware's defaults, [0.0] = keep them
+
+wheel_odometry:
+  ros__parameters:
+    wheel_radius: 0.0374          # m, effective: 4.00 m by encoders was 3.36 m on the floor (2026-12-22)
+    wheel_separation: 0.22
+    ticks_per_rev: 1501           # same as above (the sim uses 374: 1x decoding)
+    publish_tf: false             # nothing on the robot uses the odom TF; it costs every node processor time
+
+zed_uvc:
+  ros__parameters:
+    upside_down: true             # the ZED is mounted upside down (since 2026-12-22); false = the right way up
+    device: /dev/video0
+    width: 1344                   # both eyes: 672x376 each = what the lane detector uses, 30 fps on the Pi 4.
+    height: 376                   # (2560x720 = HD: sharper Camera view, but only 10-18 fps)
+    fps: 30
+    out_width: 672                # image for the lane detector (same size as the sim)
+    out_height: 376
+    http_port: 8080               # browser stream: http://10.42.0.111:8080 (0 = off)
+    http_fps: 30.0
+    http_quality: 65
+    depth_width: 336              # CPU stereo depth (only computed while used): /zed/zed_node/depth/depth_registered
+    depth_height: 188             # 29 ms per picture on the Pi 4 (448x252: 74 ms)
+    depth_num_disparities: 48     # nearest depth 0.23 m
+    depth_fps: 15.0
+    depth_front: 0.065            # m from the lens to the front of the robot: obstacle distances count from there
+    depth_min: 0.25               # m
+    depth_max: 4.0
+    # calib_file: set in launch/robot.launch.py (ZED Mini SN 10029877: /home/lanex/zed/SN10029877.conf)
+    frame_id: zed_left_camera_optical_frame
+
+web_gui:
+  ros__parameters:
+    sonars: ['center']            # same list as in lanex_base_bridge
+    odom_from_base: true          # position from /base/wheel_speeds instead of /odom

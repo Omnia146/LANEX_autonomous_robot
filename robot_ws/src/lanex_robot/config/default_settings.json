@@ -1,0 +1,19 @@
+{
+ "speed": 0.98,
+ "change_speed": 0.7,
+ "change_angle": 25.0,
+ "avoid_at": 1.55,
+ "stop_at": 0.2,
+ "steer_strength": 1.5,
+ "lookahead": 0.6,
+ "ki_lateral": 1.0,
+ "target_distance": 10.0,
+ "dark_threshold": 55.0,
+ "start_lane": "left",
+ "obstacle_sensor": "camera",
+ "mode": "change",
+ "sonar": true,
+ "stop_if_gone": true,
+ "no_change_after": 9.5,
+ "blind_max": 0.08
+}

@@ -1,0 +1,35 @@
+# Parameters of the Task 1 / Task 2 nodes (launch/task1.launch.py, launch/task2.launch.py)
+lane_detector:
+  ros__parameters:
+    image_topic: /zed/zed_node/left/image_rect_color
+    camera_info_topic: /zed/zed_node/left/camera_info
+    base_frame: base_footprint
+    dark_threshold: 70          # grey level (0-255) below which a pixel counts as black tape
+    # camera pose fallback, only used if TF base_footprint -> camera is missing
+    cam_x: 0.1845
+    cam_y: 0.0315
+    cam_z: 0.2018
+    cam_pitch_deg: 0.0
+
+lane_follower:
+  ros__parameters:
+    odom_topic: /odom           # wheel odometry (real robot: your encoder odometry)
+    lane_pitch: 0.448           # tape centre to tape centre: 40 cm lane + 48 mm tape
+    speed: 0.25                 # m/s while following
+    change_speed: 0.20          # m/s during a lane change
+    lookahead: 0.70             # m, pure pursuit aim point
+    change_lookahead: 0.70
+    max_angular: 1.5            # rad/s
+    ki_lateral: 1.0             # 1/m^2 per s: integral of the lane offset -> curvature correction. Cancels a constant
+                                # steering bias (unequal motors / wheels). FOLLOW only, paused while the lane is lost.
+    align_start_deg: 15.0       # corner case: turned more than this against the lane -> turn on the spot first
+    align_stop_deg: 5.0         #   ... until within this, then drive
+    align_rate: 0.8             # rad/s
+    max_k_integral: 1.2         # 1/m, limit of that correction
+    obstacle_trigger: 1.5       # m, sonar range that starts a lane change (Task 2)
+    stop_distance: 0.35         # m, Task 1 (no lane change): stop and wait if something is this close
+    change_cooldown: 1.2        # m driven after a lane change before the next one may start
+    view_far: 2.0               # m, far edge of the detector's bird's-eye view
+    end_margin: 0.30            # all lines end this much before view_far = finish line in view
+    stop_before_end: 0.25       # m, stop when the finish is this far ahead of the wheel axle (robot nose ~ on it)
+    line_lost_stop: 1.0         # s with no tape at all -> stop (fallback)

@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LANEX control</title>
+<style>
+:root{color-scheme:light dark;
+  --bg:#eef1f3;--card:#fff;--ink:#14202a;--mute:#5a6975;--line:#d5dce1;--soft:#e6ebee;
+  --acc:#0b6e75;--acc-ink:#fff;--ok:#1b7a43;--warn:#8f5b00;--warn-bg:#fff1d6;--bad:#c0261c;--bad-ink:#fff;--l:#0b6e75;--r:#b4570a}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1519;--card:#182127;--ink:#e8eef1;--mute:#9aa9b3;--line:#2c3941;--soft:#223038;
+  --acc:#4fc3c9;--acc-ink:#06272a;--ok:#63cf8f;--warn:#f2be62;--warn-bg:#3a2c10;--bad:#e5483d;--bad-ink:#fff;--l:#4fc3c9;--r:#f0a052}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding-bottom:calc(88px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
+h1{font-size:18px;margin:0;letter-spacing:.04em}
+h2{font-size:15px;margin:0;font-weight:650}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:0 14px;cursor:pointer;font-weight:550}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+header .sp{flex:1}
+.chip{font-size:14px;padding:3px 10px;border-radius:99px;background:var(--soft);color:var(--mute);white-space:nowrap}
+.chip.ok{color:var(--ok)}.chip.warn{color:var(--warn);background:var(--warn-bg)}.chip.bad{background:var(--bad);color:var(--bad-ink)}
+.chip.go{background:var(--acc);color:var(--acc-ink)}
+main{max-width:1320px;margin:0 auto;padding:14px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:960px){main{grid-template-columns:minmax(0,1.65fr) minmax(330px,1fr)}}
+.col{display:grid;gap:14px;align-content:start;min-width:0}
+@media (max-width:959px){.col{display:contents}}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.head{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap}
+.banner{display:none;padding:10px 14px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-weight:550}
+.banner.on{display:block}.banner.bad{background:var(--bad);color:var(--bad-ink)}
+.full{grid-column:1/-1}
+.video{position:relative;background:#0a0e11;border-radius:8px;overflow:hidden;aspect-ratio:672/376}
+.video img{width:100%;height:100%;object-fit:contain;display:block}
+.video p{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:#b8c4cb;padding:20px;text-align:center}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;padding:0 11px;background:transparent;border-left:1px solid var(--line);white-space:nowrap}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--acc-ink)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.row+.row,.field+.row,.row+.field{border-top:1px solid var(--line)}
+.field{padding:10px 0}
+.field label{display:flex;justify-content:space-between;gap:10px}
+input[type=range]{width:100%;height:32px;accent-color:var(--acc);margin:0}
+.note{font-size:14px;color:var(--mute);margin:8px 0 0}
+.note.warn{color:var(--warn)}
+.sw{position:relative;width:56px;min-width:56px;height:32px;min-height:32px;border-radius:99px;background:var(--soft);padding:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--mute);transition:transform .15s}
+.sw[aria-checked=true]{background:var(--acc);border-color:var(--acc)}
+.sw[aria-checked=true]::after{transform:translateX(24px);background:var(--acc-ink)}
+.sonars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}
+.sonar{border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+.sonar b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.sonar span{font-size:14px;color:var(--mute)}
+.bar{height:6px;border-radius:3px;background:var(--soft);overflow:hidden;margin:4px 0}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:12px 14px}
+.stats div{min-width:0}
+.stats dt,dl dt{font-size:14px;color:var(--mute)}
+.stats dd{margin:0;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats small{font-size:14px;font-weight:450;color:var(--mute)}
+dl{margin:0}
+canvas{width:100%;height:110px;display:block;margin-top:10px}
+.key{font-size:14px;color:var(--mute);display:flex;gap:16px;margin-top:4px;flex-wrap:wrap}
+.key i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px}
+.drive{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;justify-items:center}
+.pad{width:min(230px,70vw);aspect-ratio:1;border-radius:50%;background:var(--soft);border:1px solid var(--line);position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
+.pad i{position:absolute;width:34%;height:34%;left:33%;top:33%;border-radius:50%;background:var(--acc)}
+.pad.off{opacity:.4}
+.pad span{position:absolute;font-size:14px;color:var(--mute);left:0;right:0;text-align:center}
+#log{list-style:none;margin:0;padding:0;max-height:210px;overflow:auto;font-size:14px}
+#log li{padding:5px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#log li:first-child{border-top:0}#log time{color:var(--mute);margin-right:8px;font-variant-numeric:tabular-nums}#log .warn{color:var(--warn)}
+details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:650;font-size:15px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);z-index:5;
+  padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center}
+footer button{min-height:56px;font-size:18px;font-weight:700;flex:1;max-width:420px}
+#stop{background:var(--bad);border-color:var(--bad);color:var(--bad-ink);flex:1.5}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);max-width:420px;padding:20px}
+dialog::backdrop{background:rgba(8,14,18,.6)}
+dialog p{margin:10px 0 18px}
+#toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);
+  padding:10px 16px;border-radius:8px;max-width:min(92vw,520px);opacity:0;pointer-events:none;transition:opacity .15s;z-index:6}
+#toast.on{opacity:1}
+#stops{list-style:none;margin:0;padding:0}#stops li{border-top:1px solid var(--line);padding:12px 0}#stops li:first-child{border-top:0;padding-top:0}
+#stops p{margin:4px 0 8px}#stops img{width:100%;max-width:420px;border-radius:6px;display:block}
+@media (max-width:420px){.seg.views button{padding:0 6px;font-size:14px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>LANEX</h1><span class="chip" id="state">Connecting</span><span class="sp"></span>
+  <span class="chip" id="c-esp">ESP32</span><span class="chip" id="c-cam">Camera</span><span class="chip" id="c-pow">Power</span>
+</header>
+<main>
+  <div class="banner bad full" id="b-link" role="alert">No connection to the robot. A run started from this page stops by itself.</div>
+  <div class="banner full" id="b-esp" role="alert"></div>
+  <div class="banner full" id="b-cam" role="status"></div>
+  <div class="banner full" id="b-stop" role="status"><b id="stop-t"></b><p id="stop-w" style="margin:4px 0"></p>
+    <img id="stop-p" alt="What the camera saw when the robot stopped" style="width:100%;max-width:420px;border-radius:6px;display:block" hidden></div>
+  <div class="banner full" id="b-sonar">The distance sensor is off: the robot will not stop for obstacles.</div>
+  <div class="col">
+    <section style="order:1">
+      <div class="head"><h2>Live view</h2>
+        <div class="seg views" role="group" aria-label="View">
+          <button data-view="lane">Lanes</button><button data-view="camera">Camera</button><button data-view="bev">Top view</button><button data-view="depth">Depth</button>
+        </div></div>
+      <div class="video"><p id="v-msg">Waiting for the picture</p><img id="video" crossorigin="anonymous" alt="Live picture from the robot's camera"></div>
+      <div class="row"><span class="note" id="v-note" style="margin:0"></span><button id="snap" style="white-space:nowrap">Save photo</button></div>
+    </section>
+    <section style="order:5">
+      <div class="head"><h2>Motion</h2><button id="trip0">Reset trip</button></div>
+      <dl class="stats">
+        <div><dt>Speed</dt><dd id="s-v">-</dd></div><div><dt>Turn rate</dt><dd id="s-w">-</dd></div>
+        <div><dt>Trip distance</dt><dd id="s-trip">-</dd></div><div><dt>Distance to target</dt><dd id="s-left">-</dd></div><div><dt>Distance, encoders</dt><dd id="d-enc">-</dd></div><div><dt>Distance, IMU</dt><dd id="d-imu">-</dd></div><div><dt>IMU minus encoders</dt><dd id="d-dif">-</dd></div><div><dt>Lane offset</dt><dd id="s-off">-</dd></div>
+        <div><dt>Steering strength in use</dt><dd id="s-edge">-</dd></div><div><dt>Lane heading</dt><dd id="s-head">-</dd></div><div><dt>Lane lines seen</dt><dd id="s-lines">-</dd></div>
+        <div><dt>Position x, y</dt><dd id="s-pos">-</dd></div><div><dt>Heading</dt><dd id="s-yaw">-</dd></div>
+      </dl>
+      <canvas id="chart" role="img" aria-label="Left and right wheel speed over the last 30 seconds"></canvas>
+      <div class="key"><span><i style="background:var(--l)"></i>Left wheel</span><span><i style="background:var(--r)"></i>Right wheel</span><span>rad/s, last 30 s</span></div>
+    </section>
+    <section style="order:6">
+      <div class="head"><h2>Wheels and IMU</h2><button id="gyro">Calibrate gyro</button></div>
+      <dl class="stats">
+        <div><dt>Left wheel</dt><dd id="w-l">-</dd></div><div><dt>Right wheel</dt><dd id="w-r">-</dd></div>
+        <div><dt>Left motor power</dt><dd id="p-l">-</dd></div><div><dt>Right motor power</dt><dd id="p-r">-</dd></div>
+        <div><dt>Roll</dt><dd id="i-roll">-</dd></div><div><dt>Pitch</dt><dd id="i-pitch">-</dd></div><div><dt>Yaw</dt><dd id="i-yaw">-</dd></div>
+        <div><dt>Turn, gyro z</dt><dd id="i-gz">-</dd></div><div><dt>Turn asked</dt><dd id="i-ask">-</dd></div>
+        <div><dt>IMU correction</dt><dd id="i-fix">-</dd></div>
+        <div><dt>Accel x</dt><dd id="i-ax">-</dd></div><div><dt>Accel y</dt><dd id="i-ay">-</dd></div><div><dt>Accel z</dt><dd id="i-az">-</dd></div>
+      </dl>
+    </section>
+  </div>
+  <div class="col">
+    <section style="order:2">
+      <div class="head"><h2>Driving mode</h2></div>
+      <div class="seg" role="group" aria-label="Driving mode"><button data-mode="lane">Lane keeping</button><button data-mode="change">Lane changing</button></div>
+      <p class="note" id="mode-note"></p>
+      <div class="field"><label for="speed"><span>Driving speed</span><b id="speed-v">-</b></label>
+        <input type="range" id="speed" min="0.05" max="0.98" step="0.01"></div>
+      <div class="field"><label for="steer_strength"><span>Steering strength</span><b id="steer_strength-v">-</b></label>
+        <input type="range" id="steer_strength" data-tune min="0.5" max="2.5" step="0.1" value="1.5"></div>
+      <div class="row"><span id="l-tgt">Stop at a target distance</span><button class="sw" role="switch" id="tgt" aria-labelledby="l-tgt"></button></div>
+      <div class="field"><label for="target"><span>Target distance</span><b id="target-v">-</b></label>
+        <input type="range" id="target" min="5" max="30" step="0.5" value="5"></div>
+      <div class="field"><label for="blind_max"><span>Drive without lane lines, at most</span><b id="blind_max-v">-</b></label><input type="range" id="blind_max" data-tune min="5" max="300" step="1" value="8"></div>
+      <div class="row"><span>Starting lane</span><div class="seg" role="group" aria-label="Starting lane"><button data-lane="left">Left</button><button data-lane="right">Right</button></div></div>
+      <div class="row"><span id="l-gone">Stop if this page disconnects</span><button class="sw" role="switch" id="gone" aria-labelledby="l-gone"></button></div>
+      <div class="row"><span>Change lane by hand</span><button id="change-now">Change now</button></div>
+    </section>
+    <section style="order:3">
+      <div class="row"><h2 id="l-sonar">Distance sensor</h2><button class="sw" role="switch" id="sonar" aria-labelledby="l-sonar"></button></div>
+      <div class="seg" role="group" aria-label="Sensor for obstacles"><button data-use="tof">ToF</button><button data-use="camera">Camera depth</button><button data-use="both">Both</button></div>
+      <p class="note" id="use-note"></p>
+      <div class="sonars" id="sonars"></div>
+      <p class="note" id="sonar-note"></p>
+    </section>
+    <section style="order:3">
+      <div class="head"><h2>Obstacle avoidance</h2></div>
+      <div class="field"><label for="change_speed"><span>Avoiding speed</span><b id="change_speed-v">-</b></label><input type="range" id="change_speed" data-tune min="0.1" max="0.7" step="0.05" value="0.4"></div>
+      <div class="field"><label for="change_angle"><span>Sharpness of the lane change</span><b id="change_angle-v">-</b></label><input type="range" id="change_angle" data-tune min="10" max="28" step="1" value="24"></div>
+      <div class="field"><label for="avoid_at"><span>Start avoiding at</span><b id="avoid_at-v">-</b></label><input type="range" id="avoid_at" data-tune min="10" max="300" step="5" value="150"></div>
+      <div class="row"><span id="l-nc">No lane changes after a distance</span><button class="sw" role="switch" id="nc" aria-labelledby="l-nc"></button></div>
+      <div class="field"><label for="nochg"><span>No lane changes after</span><b id="nochg-v">-</b></label><input type="range" id="nochg" min="1" max="30" step="0.5" value="9.5"></div>
+      <div class="field"><label for="stop_at"><span>Stop limit</span><b id="stop_at-v">-</b></label><input type="range" id="stop_at" data-tune min="5" max="60" step="5" value="35"></div>
+      <div class="field"><label for="tof"><span>Distance sensor sampling time</span><b id="tof-v">-</b></label><input type="range" id="tof" min="20" max="50" step="5" value="20"></div>
+      <p class="note">20 ms is the fastest. A longer time lets the sensor see farther.</p>
+      <p class="note">Used in Lane changing mode with the distance sensor on. The avoiding speed is never above the driving speed. The closer the obstacle is when the sensor sees it, the slower and sharper the robot turns. Closer than the stop limit the car stops, in both modes.</p>
+      <p class="note" id="avoid-warn" hidden>Set "Start avoiding at" at least 20 cm above the stop limit. Otherwise the car stops before it can turn.</p>
+    </section>
+    <section style="order:4">
+      <div class="row"><h2 id="l-man">Manual driving</h2><button class="sw" role="switch" id="manual" aria-labelledby="l-man"></button></div>
+      <div class="drive">
+        <div class="pad off" id="pad" aria-label="Drag to drive"><span style="top:6px">Forward</span><span style="bottom:6px">Back</span><i id="knob"></i></div>
+        <div style="width:100%"><div class="field"><label for="mspeed"><span>Top speed</span><b id="mspeed-v">0.12 m/s</b></label>
+          <input type="range" id="mspeed" min="0.05" max="0.98" step="0.01" value="0.12"></div>
+          <p class="note">Drag the pad, or hold W A S D or the arrow keys. The robot stops when you let go.</p></div>
+      </div>
+    </section>
+    <section style="order:6">
+      <div class="head"><h2>Last 5 stops</h2></div>
+      <ul id="stops"></ul><p class="note" id="stops-0">No stops yet.</p>
+    </section>
+    <section style="order:7">
+      <div class="head"><h2>Robot computer</h2></div>
+      <dl class="stats"><div><dt>Temperature</dt><dd id="y-temp">-</dd></div><div><dt>Load</dt><dd id="y-load">-</dd></div>
+        <div><dt>Lane detector</dt><dd id="y-fps">-</dd></div><div><dt>Running for</dt><dd id="y-up">-</dd></div></dl>
+      <div class="row" style="margin-top:10px"><span>Motors, IMU and distance sensor</span><button id="esp">Restart ESP32</button></div>
+      <div class="row" style="margin-top:10px"><span id="rec-v">Record measurements to a file</span><button id="rec">Record</button></div>
+    </section>
+    <section style="order:7"><div class="head"><h2>Camera position</h2><button id="cam-m">Measure camera</button></div>
+      <div class="field"><label for="camh"><span>Height above the floor</span><b id="camh-v">-</b></label><input type="range" id="camh" min="10" max="50" step="0.5" value="28"></div>
+      <div class="field"><label for="camt"><span>Tilt down</span><b id="camt-v">-</b></label><input type="range" id="camt" min="0" max="40" step="0.5" value="18"></div>
+      <p class="note">Suggested: 28 cm from the floor to the middle of the lenses, tilted about 20° down. Put the robot straight in the middle of a lane and press Measure camera. Do it again whenever the camera moves.</p>
+    </section>
+    <section style="order:8"><div class="head"><h2>Messages</h2></div><ul id="log"></ul></section>
+    <section style="order:9;padding-block:4px"><details><summary>Fine tuning</summary>
+      <div class="field"><label for="lookahead"><span>Look-ahead distance</span><b id="lookahead-v">0.70 m</b></label><input type="range" id="lookahead" data-tune min="0.4" max="1.2" step="0.05" value="0.7"></div>
+      <div class="field"><label for="ki_lateral"><span>Steady drift correction</span><b id="ki_lateral-v">1.0</b></label><input type="range" id="ki_lateral" data-tune min="0" max="3" step="0.1" value="1"></div>
+      <div class="field"><label for="dark_threshold"><span>Black tape threshold</span><b id="dark_threshold-v">70</b></label><input type="range" id="dark_threshold" data-tune min="20" max="160" step="5" value="70"></div>
+      <p class="note">These go back to the saved values when the robot restarts. Raise the tape threshold if the lines are missed, lower it if shadows count as tape.</p>
+    </details></section>
+  </div>
+</main>
+<footer><button class="primary" id="start">Start</button><button id="home" title="Drive the last run back in reverse, to its start point">Home</button><button id="stop">STOP</button></footer>
+<div id="toast" role="status"></div>
+<dialog id="ask"><h2>Start driving?</h2><p id="ask-t"></p><div class="actions"><button class="primary" id="ask-y">Start driving</button><button id="ask-n">Cancel</button></div></dialog>
+<script>
+'use strict';
+const $=i=>document.getElementById(i), all=s=>[...document.querySelectorAll(s)];
+const cid=Math.random().toString(36).slice(2)+Date.now().toString(36);
+const rpm=v=>Math.round(v/0.0374*9.5493);   // wheel rpm at v m/s, wheel radius 37.4 mm
+let stopsKey='', S=null, okAt=0, busy=false, view=null, toastT=0, lastEv=0, hist=[], rec=null;
+const txt=(id,v)=>{const e=$(id);if(e.textContent!==v)e.textContent=v};
+const unit=(id,v,u)=>{const e=$(id),t=v+'|'+u;if(e.dataset.t===t)return;e.dataset.t=t;e.textContent=v+' ';const s=document.createElement('small');s.textContent=u;e.append(s)};
+const f=(x,n)=>{const s=(+x).toFixed(n);return +s===0?(0).toFixed(n):s};
+function toast(t){$('toast').textContent=t;$('toast').classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('on'),4500)}
+async function post(o,ms=4000){
+  const a=new AbortController(),t=setTimeout(()=>a.abort(),ms);
+  try{const r=await fetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/json','X-LANEX':'1'},body:JSON.stringify({...o,c:cid}),signal:a.signal});
+    return (await r.json()).error||null}catch(e){return 'The robot did not answer.'}finally{clearTimeout(t)}}
+async function cmd(o){const e=await post(o);if(e)toast(e);poll();return !e}
+
+/* ---- live view ---- */
+const NOTE={camera:'What the left camera eye sees.',lane:'The lane lines the robot found, and the red point it steers to.',bev:'The floor seen from above. Red is what counts as tape.',depth:'Red is near, blue is far, black is unknown.'};
+function setView(v){view=v;all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===v));$('v-note').textContent=NOTE[v];loadView()}
+function loadView(){const p=S?S.camera_port:8080,h='http://'+location.hostname+':'+p;$('v-msg').hidden=false;
+  $('video').src={camera:h+'/small',depth:h+'/depth',lane:'/view/lane',bev:'/view/bev'}[view]+'?'+Date.now()}
+$('video').onload=()=>{$('v-msg').hidden=true};
+$('video').onerror=()=>{$('v-msg').hidden=false;setTimeout(loadView,2000)};
+all('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
+$('snap').onclick=async()=>{const i=$('video');if(!i.naturalWidth)return toast('There is no picture yet.');
+  const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;
+  try{c.getContext('2d').drawImage(i,0,0);c.toBlob(b=>save(b,'lanex_'+stamp()+'.jpg'),'image/jpeg',.92)}
+  catch(e){toast('Could not save the photo.')}};
+const stamp=()=>new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
+function save(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+
+/* ---- state ---- */
+const NAMES={IDLE:'Ready',FOLLOW:'Keeping lane',CHANGE:'Changing lane',BLOCKED:'Waiting: obstacle',DONE:'Finished',STOPPED:'Stopped',MANUAL:'Manual driving',HOME:'Driving home'};
+async function poll(){
+  if(busy)return;busy=true;
+  const a=new AbortController(),t=setTimeout(()=>a.abort(),1500);
+  try{const r=await fetch('/api/state?c='+cid,{signal:a.signal});S=await r.json();okAt=Date.now();draw()}catch(e){}
+  clearTimeout(t);busy=false;link()}
+function link(){const lost=Date.now()-okAt>1500;$('b-link').classList.toggle('on',lost&&okAt>0);
+  if(lost){chip('state',okAt?'No connection':'Connecting','bad');man.lost()}}
+const chip=(id,t,c)=>{txt(id,t);$(id).className='chip '+c};
+const sw=(id,on)=>$(id).setAttribute('aria-checked',on);
+let touched={};
+function slider(id,v,u,n){if(Date.now()-(touched[id]||0)>2500&&v!=null)$(id).value=v;txt(id+'-v',f($(id).value,n)+(u?' '+u:'')+(id==='speed'?', '+rpm($(id).value)+' rpm':''))}
+function draw(){
+  const F=S.follower,st=F?F.state:null,run=S.driving,manual=st==='MANUAL',W=S.wheels,I=S.imu,O=S.odom,Y=S.system;
+  chip('state',F?NAMES[st]||st:'No camera data',run||manual?'go':F?'ok':'bad');
+  chip('c-esp',W?'ESP32 connected':'ESP32 no data',W?'ok':'bad');chip('c-cam',F?'Camera '+f(F.fps,0)+' fps':'Camera no data',F?'ok':'bad');
+  chip('c-pow',Y.power==='ok'?'Power good':Y.power==='low now'?'Voltage low':Y.power==='was low'?'Voltage was low':'Power unknown',Y.power==='ok'?'ok':Y.power?'warn':'');
+  $('b-sonar').classList.toggle('on',!S.sonar_on);
+  {const L=S.stops||[],key=L.map(s=>s.id+(s.photo?'p':'')).join();if(key!==stopsKey){stopsKey=key;$('stops-0').hidden=!!L.length;
+    $('stops').replaceChildren(...L.map(s=>{const li=document.createElement('li'),b=document.createElement('b'),p=document.createElement('p');
+      b.textContent=new Date(s.id).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})+', after '+f(s.dist,2)+' m';
+      p.textContent=s.why+(s.mode?' ('+s.mode+(s.speed!=null?', '+f(s.speed,2)+' m/s':'')+')':'');li.append(b,p);
+      if(s.photo){const i=document.createElement('img');i.alt='What the camera saw at this stop';i.src='/stops/'+s.id+'.jpg';li.append(i)}return li}))}}
+  {const w=S.deaf||'';$('b-esp').classList.toggle('on',!!w);txt('b-esp',w)}
+  {const w=S.camera&&S.camera.warn||'';$('b-cam').classList.toggle('on',!!w);txt('b-cam',w)}
+  {const P=S.stop;$('b-stop').classList.toggle('on',!!P);if(P){txt('stop-t','Why it stopped, after '+f(P.dist,2)+' m');txt('stop-w',P.why);
+    const im=$('stop-p'),u='/stops/'+P.id+'.jpg';im.hidden=!P.photo;if(P.photo&&im.dataset.u!==u){im.dataset.u=u;im.src=u}}}
+  const d='-';
+  O?unit('s-v',f(O.v,2),'m/s'):txt('s-v',d);O?unit('s-w',f(O.w,2),'rad/s'):txt('s-w',d);unit('s-trip',f(S.trip,2),'m');
+  {const D=S.dist,z=D&&D.axis&&D.imu!=null;D?unit('d-enc',f(D.enc,2),'m'):txt('d-enc',d);z?unit('d-imu',f(D.imu,2),'m'):txt('d-imu',D&&D.imu!=null?'Finding forward':d);!z?txt('d-dif',d):D.still?unit('d-dif',f(D.imu-D.enc,2),'m'):txt('d-dif','After stop')}
+  F&&F.lines?unit('s-off',f(F.lateral_err*100,1),'cm'):txt('s-off',d);F&&F.lines?unit('s-head',f(F.heading_deg,1),'°'):txt('s-head',d);txt('s-lines',F?''+F.lines:d);
+  O?unit('s-pos',f(O.x,2)+', '+f(O.y,2),'m'):txt('s-pos',d);O?unit('s-yaw',f(O.yaw,0),'°'):txt('s-yaw',d);
+  W?(unit('w-l',f(W[2]*9.5493,0),'rpm'),unit('w-r',f(W[3]*9.5493,0),'rpm'),unit('p-l',f(W[4]/10.23,0),'%'),unit('p-r',f(W[5]/10.23,0),'%')):['w-l','w-r','p-l','p-r'].forEach(i=>txt(i,d));
+  I?(unit('i-roll',f(I.roll,1),'°'),unit('i-pitch',f(I.pitch,1),'°'),unit('i-yaw',f(I.yaw,0),'°'),unit('i-gz',f(I.gyro[2],1),'°/s'),['x','y','z'].forEach((k,i)=>unit('i-a'+k,f(I.acc[i],2),'m/s²'))):['i-roll','i-pitch','i-yaw','i-gz','i-ax','i-ay','i-az'].forEach(i=>txt(i,d));
+  Y.temp!=null?unit('y-temp',f(Y.temp,0),'°C'):txt('y-temp',d);Y.load!=null?unit('y-load',f(100*Y.load/Y.cores,0),'%'):0;F?unit('y-fps',f(F.fps,0),'fps'):txt('y-fps',d);
+  if(Y.uptime!=null)unit('y-up',''+Math.floor(Y.uptime/60),'min');
+  /* modes */
+  all('[data-mode]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.mode===S.mode);b.disabled=run||manual||!F});
+  all('[data-lane]').forEach(b=>{b.setAttribute('aria-pressed',F&&b.dataset.lane===F.start_lane);b.disabled=run||manual||!F});
+  $('mode-note').className='note';
+  txt('mode-note',S.mode==='change'?'Follows the lane and moves to the other lane when an obstacle is ahead.':
+    S.change_problem?'Follows its lane. Lane changing is locked. '+S.change_problem:'Follows its lane'+(S.sonar_on?' and waits if something is in the way.':'.'));
+  slider('speed',F&&F.speed,'m/s',2);slider('change_speed',F&&F.change_speed,'m/s',2);slider('change_angle',F&&F.change_angle,'°',0);slider('avoid_at',S.avoid&&S.avoid.start*100,'cm',0);slider('blind_max',F&&F.blind_max*100,'cm',0);slider('stop_at',S.avoid&&S.avoid.stop*100,'cm',0);$('avoid-warn').hidden=!(+$('avoid_at').value<+$('stop_at').value+20);slider('tof',S.tof_ms,'ms',0);$('tof').disabled=run||manual||!S.tof_ms;slider('steer_strength',F&&F.steer_strength,'×',1);slider('lookahead',F&&F.lookahead,'m',2);slider('ki_lateral',F&&F.ki_lateral,'',1);slider('dark_threshold',S.camera&&S.camera.dark,'',0);
+  {const T=F&&F.target_distance;slider('target',T||null,'m',1);sw('tgt',!!T);$('tgt').disabled=$('target').disabled=run||manual||!F;T?unit('s-left',f(Math.max(0,T-F.dist),2),'m'):txt('s-left','Off')}
+  {const N=F&&F.no_change_after;slider('nochg',N||null,'m',1);sw('nc',!!N);$('nc').disabled=$('nochg').disabled=run||manual||!F}
+  sw('gone',S.stop_if_gone);$('change-now').disabled=!(st==='FOLLOW'&&S.mode==='change');
+  /* ultrasonics */
+  sw('sonar',S.sonar_on);$('sonar').disabled=run||manual||!F;drawSonars();
+  F&&F.edge!=null?unit('s-edge',f(100+200*F.edge,0),'%'):txt('s-edge','-');
+  if(W&&W.length>9){unit('i-ask',f(W[6]*57.3,1),'°/s');W[9]?unit('i-fix',f(W[8]*57.3,1),'°/s'):txt('i-fix','Checking IMU')}else{txt('i-ask','-');txt('i-fix','-')}
+  const C=S.camera||{},cs=(i,v,u)=>{if(Date.now()-(touched[i]||0)>2500&&v!=null)$(i).value=v;txt(i+'-v',v==null&&!touched[i]?'not set':f(+$(i).value,1)+u)};
+  cs('camh',C.height==null?null:C.height*100,' cm');cs('camt',C.tilt,'°');['camh','camt','cam-m'].forEach(i=>$(i).disabled=run||manual||!F);txt('cam-m',C.measuring?'Measuring…':'Measure camera');
+  sw('manual',manual);$('manual').disabled=run||!F||!W;$('pad').classList.toggle('off',!manual);
+  $('start').disabled=run||manual||!!S.start_problem;$('gyro').disabled=run||manual||!W;$('esp').disabled=run||manual;
+  $('home').disabled=run||manual||!F||!W||!(F.home>=.1);txt('start',run&&st!=='HOME'?'Driving':'Start');$('start').title=S.start_problem||'';
+  for(const e of S.events)if(e.id>lastEv){lastEv=e.id;const li=document.createElement('li'),t=document.createElement('time');li.className=e.level;t.textContent=new Date(e.t*1000).toLocaleTimeString([], {hour12:false});li.append(t,e.text);$('log').prepend(li);while($('log').children.length>60)$('log').lastChild.remove()}
+  hist.push([Date.now(),W?W[2]:null,W?W[3]:null]);while(hist.length&&hist[0][0]<Date.now()-30000)hist.shift();chart();
+  if(rec)record(F,O,W,I)}
+const SN={left:'Left',center:'ToF',right:'Right',camera:'Camera depth'},ST={ok:'Checked',unchecked:'Not checked',stuck:'Stuck or blocked',offline:'No data'};
+$('sonars').innerHTML=Object.keys(SN).map(k=>`<div class="sonar" id="uc-${k}"><span>${SN[k]}</span><b id="u-${k}">-</b><div class="bar"><i id="ub-${k}"></i></div><span id="us-${k}"></span></div>`).join('');
+const USE={tof:'Obstacles are measured with the ToF sensor.',camera:'Obstacles are measured with the camera. It sees only what is in the picture, so tilt it up to see farther. Plain boxes without any pattern can be missed.',both:'Both sensors measure, and the nearer distance counts.'};
+all('[data-use]').forEach(b=>b.onclick=()=>cmd({cmd:'obstacle_sensor',use:b.dataset.use}));
+function drawSonars(){let need=false;const U=S.obstacle_sensor;
+  all('[data-use]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.use===U);b.disabled=S.driving||!S.follower||S.follower.state==='MANUAL'});txt('use-note',USE[U]||'');
+  for(const k in SN){const s=S.sonar[k];const on=s&&(U==='both'||(k==='camera')===(U==='camera'));$('uc-'+k).hidden=!on;if(!on)continue;s.status==='offline'?txt('u-'+k,'-'):s.range==null?txt('u-'+k,'Nothing seen'):unit('u-'+k,f(s.range*100,0),'cm');
+    $('ub-'+k).style.width=(s.range==null?0:Math.max(4,100-100*Math.min(1,s.range/1.5)))+'%';txt('us-'+k,ST[s.status]);$('us-'+k).style.color=s.status==='ok'?'var(--ok)':'var(--warn)';need=need||s.status!=='ok'}
+  txt('sonar-note',U==='camera'?'':need?'Hand check: hold your hand 20 cm in front of the sensor for a second, then take it away. "Nothing seen" can mean a clear road or a loose wire, so every sensor has to pass once.':'Hand check passed.')}
+
+/* ---- chart ---- */
+function chart(){const c=$('chart'),r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(!w)return;if(c.width!==w*r){c.width=w*r;c.height=h*r}
+  const g=c.getContext('2d'),cs=getComputedStyle(document.documentElement),v=n=>cs.getPropertyValue(n).trim();g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
+  let m=3;for(const p of hist)m=Math.max(m,Math.abs(p[1]||0),Math.abs(p[2]||0));m=Math.ceil(m);const neg=hist.some(p=>p[1]<-.3||p[2]<-.3),lo=neg?-m:0,y=q=>6+(h-12)*(1-(q-lo)/(m-lo));
+  g.font='12px system-ui';g.fillStyle=v('--mute');g.strokeStyle=v('--line');g.lineWidth=1;
+  for(const q of neg?[-m,0,m]:[0,m/2,m]){g.beginPath();g.moveTo(30,y(q));g.lineTo(w,y(q));g.stroke();g.fillText(q,2,Math.min(h-2,y(q)+4))}
+  const n=Date.now();[[1,'--l'],[2,'--r']].forEach(([i,col])=>{g.strokeStyle=v(col);g.lineWidth=2;g.beginPath();let on=false;for(const p of hist){if(p[i]==null){on=false;continue}const x=30+(w-30)*(1-(n-p[0])/30000);on?g.lineTo(x,y(p[i])):g.moveTo(x,y(p[i]));on=true}g.stroke()})}
+
+/* ---- controls ---- */
+$('home').onclick=()=>cmd({cmd:'home'});
+$('stop').onclick=()=>{man.release();post({cmd:'stop'},1500).then(e=>{if(e){toast('STOP was not confirmed. Switch the motor battery off.');post({cmd:'stop'},1500)}poll()})};
+$('start').onclick=()=>{if(!S)return;$('ask-t').textContent=(S.mode==='change'?'Lane changing':'Lane keeping')+' at '+f(S.follower.speed,2)+' m/s, '+S.follower.start_lane+' lane. '+
+  (S.camera&&S.camera.warn?S.camera.warn+' ':'')+(S.follower.target_distance?'It stops after '+f(S.follower.target_distance,1)+' m, or earlier where the lane lines end. ':'')+(S.sonar_on?'':'The distance sensor is off, so the robot will not stop for obstacles. ')+'Check that the track is clear.';$('ask').showModal()};
+$('ask-y').onclick=()=>{$('ask').close();cmd({cmd:'start'})};$('ask-n').onclick=()=>$('ask').close();
+all('[data-mode]').forEach(b=>b.onclick=()=>cmd({cmd:'mode',mode:b.dataset.mode}));
+all('[data-lane]').forEach(b=>b.onclick=()=>cmd({cmd:'start_lane',lane:b.dataset.lane}));
+$('sonar').onclick=()=>cmd({cmd:'sonar',on:!S.sonar_on});$('gone').onclick=()=>cmd({cmd:'stop_if_gone',on:!S.stop_if_gone});
+$('nc').onclick=()=>cmd({cmd:'no_change',on:!(S&&S.follower&&S.follower.no_change_after),value:+$('nochg').value});
+$('nochg').oninput=()=>{touched.nochg=Date.now();draw()};$('nochg').onchange=()=>cmd({cmd:'no_change',on:true,value:+$('nochg').value});
+$('tgt').onclick=()=>cmd({cmd:'target',on:!(S&&S.follower&&S.follower.target_distance),value:+$('target').value});
+$('target').oninput=()=>{touched.target=Date.now();draw()};$('target').onchange=()=>cmd({cmd:'target',on:true,value:+$('target').value});
+$('tof').oninput=()=>{touched.tof=Date.now();draw()};$('tof').onchange=()=>cmd({cmd:'tof_ms',value:+$('tof').value});
+$('trip0').onclick=()=>cmd({cmd:'trip_reset'});$('gyro').onclick=()=>cmd({cmd:'gyro'});$('esp').onclick=()=>cmd({cmd:'esp_restart'}).then(k=>{if(k)toast('The ESP32 restarts. Keep the robot still for 5 seconds.')});$('change-now').onclick=()=>cmd({cmd:'change_now'});
+$('speed').oninput=()=>{touched.speed=Date.now();txt('speed-v',f($('speed').value,2)+' m/s, '+rpm($('speed').value)+' rpm')};$('speed').onchange=()=>cmd({cmd:'speed',value:+$('speed').value});
+all('[data-tune]').forEach(e=>{e.oninput=()=>{touched[e.id]=Date.now();draw()};e.onchange=()=>cmd({cmd:'tune',name:e.id,value:e.id==='avoid_at'||e.id==='stop_at'||e.id==='blind_max'?e.value/100:+e.value})});
+$('cam-m').onclick=()=>cmd({cmd:'camera_measure'});
+['camh','camt'].forEach(i=>{$(i).oninput=()=>{touched[i]=Date.now();draw()};$(i).onchange=()=>cmd({cmd:'camera_set',height:$('camh').value/100,tilt:+$('camt').value})});
+$('mspeed').oninput=()=>txt('mspeed-v',f($('mspeed').value,2)+' m/s, '+rpm($('mspeed').value)+' rpm');
+
+/* ---- manual driving: repeats the command while held, one request at a time ---- */
+const man={x:0,y:0,keys:new Set(),sending:false,active:false,
+  on(){return S&&S.follower&&S.follower.state==='MANUAL'},
+  set(x,y){this.x=x;this.y=y;$('knob').style.transform=`translate(${-x*95}%,${-y*95}%)`;this.tick()},
+  release(){this.keys.clear();this.set(0,0)},
+  lost(){if(this.x||this.y)this.release()},
+  async tick(){if(this.sending||!this.on())return;const v=this.y*$('mspeed').value,w=this.x*1.2;
+    if(!v&&!w&&!this.active)return;this.sending=true;this.active=!!(v||w);
+    const e=await post({cmd:'drive',v,w},600);this.sending=false;if(e&&this.active){toast(e);this.release()}else if(this.active!==!!(this.x||this.y))this.tick()}};
+setInterval(()=>man.tick(),100);
+$('manual').onclick=()=>{man.release();cmd({cmd:'manual',on:!man.on()})};
+const pad=$('pad');
+function padMove(e){const b=pad.getBoundingClientRect();let x=-(e.clientX-b.left-b.width/2)/(b.width/2.2),y=-(e.clientY-b.top-b.height/2)/(b.height/2.2);
+  const n=Math.hypot(x,y);if(n>1){x/=n;y/=n}man.set(Math.abs(x)<.12?0:x,Math.abs(y)<.12?0:y)}
+pad.onpointerdown=e=>{if(!man.on())return toast('Switch manual driving on first.');pad.setPointerCapture(e.pointerId);padMove(e)};
+pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))padMove(e)};
+pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=()=>man.set(0,0);
+const KEY={w:'u',arrowup:'u',s:'d',arrowdown:'d',a:'l',arrowleft:'l',d:'r',arrowright:'r'};
+function keys(){const k=man.keys;man.set((k.has('l')?1:0)-(k.has('r')?1:0),(k.has('u')?1:0)-(k.has('d')?1:0))}
+addEventListener('keydown',e=>{const k=KEY[e.key.toLowerCase()];
+  if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();$('stop').click();return}
+  if(k&&man.on()&&e.target.type!=='range'){e.preventDefault();if(!man.keys.has(k)){man.keys.add(k);keys()}}});
+addEventListener('keyup',e=>{const k=KEY[e.key.toLowerCase()];if(k&&man.keys.delete(k))keys()});
+addEventListener('blur',()=>man.release());document.addEventListener('visibilitychange',()=>{if(document.hidden)man.release();else poll()});
+
+/* ---- recorder ---- */
+const COLS=['time_s','state','mode','lane','v_m_s','turn_rad_s','trip_m','dist_encoder_m','dist_imu_m','x_m','y_m','heading_deg','lane_offset_m','lane_heading_deg','lines','wheel_l_rad_s','wheel_r_rad_s','target_l','target_r','pwm_l','pwm_r','roll_deg','pitch_deg','yaw_deg','acc_x','acc_y','acc_z','gyro_x','gyro_y','gyro_z','sonar_left_m','sonar_center_m','sonar_right_m'];
+function record(F,O,W,I){const n=x=>x==null?'':x;F=F||{};O=O||{};W=W||[];I=I||{acc:[],gyro:[]};
+  rec.rows.push([((Date.now()-rec.t)/1000).toFixed(2),F.state,S.mode,F.lane,O.v,O.w,S.trip,(S.dist||{}).enc,(S.dist||{}).imu,O.x,O.y,O.yaw,F.lateral_err,F.heading_deg,F.lines,W[2],W[3],W[0],W[1],W[4],W[5],I.roll,I.pitch,I.yaw,...[0,1,2].map(i=>I.acc[i]),...[0,1,2].map(i=>I.gyro[i]),...['left','center','right'].map(k=>(S.sonar[k]||{}).range)].map(n).join(','));
+  txt('rec-v','Recording: '+Math.round((Date.now()-rec.t)/1000)+' s');if(rec.rows.length>18000)$('rec').click()}
+$('rec').onclick=()=>{if(!rec){rec={t:Date.now(),rows:[]};$('rec').textContent='Stop and save'}
+  else{save(new Blob([COLS.join(',')+'\n'+rec.rows.join('\n')+'\n'],{type:'text/csv'}),'lanex_'+stamp()+'.csv');rec=null;$('rec').textContent='Record';txt('rec-v','Record measurements to a file')}};
+
+poll().then(()=>setView('lane'));setInterval(poll,200);
+</script>
+</body>
+</html>

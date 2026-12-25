@@ -1,0 +1,31 @@
+# Drive-mechanism errors of the simulated robot (launch argument drive_errors:=true, the default; false = ideal drive).
+# None of these values are known to the controller or to the odometry: they make the robot behave like a real one.
+
+# physical wheel sizes (URDF) are in wheel_sizes.yaml
+
+drive_mechanism:
+  ros__parameters:
+    wheel_separation: 0.22          # used only to split (v, w) into wheel speeds
+    left_gain: 0.97                 # left motor 3 % slower for the same PWM
+    right_gain: 1.02                # right motor 2 % faster
+    deadband: 0.02                  # m/s, wheel speeds below this do not move the wheel
+    time_constant: 0.12             # s, motor + driver first-order lag
+    speed_noise: 0.005              # m/s, 1-sigma random wheel-speed variation (about 1.5 % at 0.3 m/s)
+    noise_corr_time: 0.3            # s, how long a noise excursion lasts
+    cmd_timeout: 0.5                # s without /cmd_vel -> motors stop
+
+wheel_odometry:
+  ros__parameters:
+    wheel_radius: 0.0445            # nominal, as on the robot
+    wheel_separation: 0.22          # nominal track of the new chassis
+    ticks_per_rev: 374              # encoder counts per wheel revolution
+
+# IMU (MPU6050) errors, launch argument imu_errors:=true (the default). Values from the real robot, 2026-12-22.
+imu_error:
+  ros__parameters:
+    gyro_bias: 0.0003               # rad/s, left after the start-up gyro calibration
+    gyro_speed_coeff: -6.0          # (deg/s) per (m/s)^2: vibration drift, -1.5 deg/s at 0.5 m/s (-12 deg in 4 m)
+    gyro_noise: 0.3                 # deg/s, 1-sigma
+    bias_walk: 0.01                 # deg/s per sqrt(s)
+    accel_noise: 0.05               # m/s2
+    wheel_radius: 0.0445

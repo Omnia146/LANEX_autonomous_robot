@@ -1,210 +1,135 @@
-# MCT443 Autonomous Lane-Following Robot (ROS 2 Jazzy)
+# LANEX: autonomous lane-following robot
 
-Differential-drive robot that follows a black-tape lane with its ZED Mini camera and changes lane around
-obstacles seen by three HC-SR04 sonars. **The same nodes and topics run in Gazebo Harmonic and on the real robot**:
-`mode:=sim|robot` only picks the driver layer and its YAML file.
+Team 4's project for MCT443, Design of Autonomous Systems. LANEX is a small differential-drive robot that follows a lane of black
+tape with its camera and changes lane around obstacles. It runs in a Gazebo simulation and on the real robot, both with ROS 2 Jazzy.
 
-| | Simulation | Real robot |
-|---|---|---|
-| Computer | Ubuntu 24.04 laptop | Jetson Orin Nano |
-| Robot model | CAD robot (Inventor meshes) in Gazebo | the same URDF for TF |
-| Camera | simulated ZED Mini (ZED wrapper topic names) | ZED Mini via `zed_wrapper` (its IMU is **not** used) |
-| Base | Gazebo DiffDrive | ESP32 (micro-ROS over USB) → L298N → 2 rear JGA25-370 encoder motors |
-| IMU | Gazebo IMU | BNO085 on the ESP32 |
-| Sonars | 3 ray cones + `sonar_range_node` | 3 x HC-SR04 on the ESP32 + `base_driver` |
-| Track | 10 m, 40 cm lanes, 48 mm black tape | the course track |
+- **Task 1:** follow one 40 cm lane for 10 m and stop at the end.
+- **Task 2:** two lanes. Start in the right lane, pass a box in the right lane at 4 m and one in the left lane at 8 m.
 
-![CAD robot in Gazebo](docs/cad_robot_in_gazebo.png)
+| Simulation: what the lane detector sees in Task 2 | Real robot: lane detection |
+|---|---|
+| ![Task 2 in the simulation](docs/images/lane_view_task2_montage.png) | ![Lane detection on the real robot](docs/images/real_lane_view.png) |
 
-## Quick start (simulation)
+## Folders
+
+```
+simulation_ws/              ROS 2 workspace for the laptop (Gazebo)
+  src/lanex_sim/            tracks (worlds), robot model (URDF + meshes), Gazebo bridge, simulated motor, IMU and sonar errors
+  src/lanex_autonomy/       lane detection, lane following and lane changes, EKF, dashboard, task1/task2 launch files
+  test_tools/               scored test runs, node-graph export
+robot_ws/                   ROS 2 workspace for the Raspberry Pi
+  src/lanex_robot/          ESP32 link, ZED Mini camera, control page, launch files, ESP32 firmware
+  src/lanex_autonomy/       the same package, as developed further on the real robot
+  src/lanex_sim             link to simulation_ws/src/lanex_sim (robot model)
+  setup/                    setting up the Pi and the ESP32
+matlab/                     optional part: MATLAB / Simulink models
+docs/                       wiring, software on the real robot, pictures, camera calibration result
+```
+
+`lanex_autonomy` exists twice because the real robot needed other detection and steering (reflecting granite floor, slower camera).
+Build each workspace in its own folder, not in the repository's root.
+
+## Run the simulation
+
+Needs Ubuntu 24.04, [ROS 2 Jazzy](https://docs.ros.org/en/jazzy/Installation.html) and Gazebo Harmonic.
 
 ```bash
 # once
-sudo apt install ros-jazzy-ros-gz ros-jazzy-xacro ros-jazzy-robot-state-publisher ros-jazzy-rqt-image-view \
-  ros-jazzy-rqt-graph ros-jazzy-python-qt-binding ros-jazzy-teleop-twist-keyboard python3-opencv python3-numpy
-git clone https://github.com/Omnia146/mct443_autonomous_robot.git ~/mct443_ws
-cd ~/mct443_ws && source /opt/ros/jazzy/setup.bash && colcon build --symlink-install
+sudo apt install ros-jazzy-ros-gz ros-jazzy-xacro ros-jazzy-robot-state-publisher ros-jazzy-tf2-ros \
+  ros-jazzy-rqt-image-view ros-jazzy-python-qt-binding ros-jazzy-teleop-twist-keyboard \
+  python3-opencv python3-numpy python3-colcon-common-extensions
+git clone https://github.com/Omnia146/lanex-autonomous-robot.git
+cd lanex-autonomous-robot/simulation_ws
+source /opt/ros/jazzy/setup.bash
+colcon build --symlink-install
 
-# every terminal
-source ~/mct443_ws/install/setup.bash
-ros2 launch mct443_bringup task1.launch.py     # Task 1: one lane, lane following, stop at the finish
-ros2 launch mct443_bringup task2.launch.py     # Task 2: two lanes, boxes at 4 m (right) and 8 m (left), lane changes
+# in every new terminal, in simulation_ws
+source /opt/ros/jazzy/setup.bash && source install/setup.bash
+ros2 launch lanex_autonomy task1.launch.py     # Task 1
+ros2 launch lanex_autonomy task2.launch.py     # Task 2
 ```
 
-Options for every launch: `gui:=false` (no dashboard), `camera_view:=true` (rqt_image_view on `/lane/debug/image`),
-`headless:=true` (no Gazebo window), `autostart:=false` (wait for **Start**), `params_file:=my.yaml`.
-The dashboard has Start / Stop / Manual (W A S D), live camera, bird's-eye and lane views, sonar bars, live tuning
-and the localization tab. Without the dashboard:
+Gazebo and the dashboard open, and the robot starts by itself after about 10 s.
+
+| Option | Effect |
+|---|---|
+| `headless:=true` | no Gazebo window |
+| `gui:=false` | no dashboard (and no EKF, which only feeds the dashboard) |
+| `autostart:=false` | wait for Start on the dashboard |
+| `camera_view:=true` | also open `rqt_image_view` on the lane picture |
+| `tilt_deg:=30 offset_y:=-0.05` | start turned and off the lane centre |
+| `drive_errors:=false`, `imu_errors:=false` | ideal motors and wheels, ideal IMU |
+
+Other launch files:
 
 ```bash
-ros2 topic pub -1 /mct443/command std_msgs/String "data: start"     # start | stop | reset | manual | change
+ros2 launch lanex_sim calibration.launch.py            # checkerboard calibration of the simulated camera, result in ~/lanex_calibration
+ros2 launch lanex_autonomy sim_autonomy.launch.py      # earlier single-node version with manual driving
+ros2 launch lanex_sim sim.launch.py                    # track and robot only
 ```
 
-## Real robot (Jetson Orin Nano)
+Scored run without windows, from Gazebo's true pose: `bash test_tools/run_task.sh task2`.
 
-```bash
-# once on the Jetson: ROS 2 Jazzy, ZED SDK + zed-ros2-wrapper, micro-ROS agent
-#   https://github.com/stereolabs/zed-ros2-wrapper
-#   https://github.com/micro-ROS/micro_ros_setup   (create_agent_ws.sh, build_agent.sh)
-# once: flash the ESP32   cd src/mct443_hardware/firmware/esp32_base && pio run -t upload
-ros2 launch mct443_bringup task2.launch.py mode:=robot esp32_port:=/dev/ttyUSB0 gui:=false autostart:=false
-ros2 topic pub -1 /mct443/command std_msgs/String "data: start"
-```
+One scored run of each task (25 December 2026, default errors on, built from a clean copy of this repository):
 
-### Switching sim ↔ robot without code changes
-
-`bringup.launch.py mode:=sim|robot task:=task1|task2` (the `task1/task2.launch.py` files are shortcuts):
-
-| | `mode:=sim` | `mode:=robot` |
+| | Task 1 | Task 2 |
 |---|---|---|
-| driver layer | Gazebo + `ros_gz_bridge` + `sonar_range_node` | `zed_wrapper` + `micro_ros_agent` + `base_driver` + `wheel_odometry` |
-| parameters | `mct443_bringup/config/sim.yaml` | `mct443_bringup/config/robot.yaml` |
-| shared nodes | `robot_state_publisher`, `lane_detector`, `obstacle_detector`, `lane_follower`, `mct443_localization`, dashboard | same |
+| Finished | yes, at 9.84 m | yes, at 9.78 m |
+| Lane changes | 0 | 2 |
+| Smallest gap to the outer tape | 3.7 cm | 2.1 cm |
+| Smallest gap to a box | no boxes | 20.0 cm |
+| EKF heading error, RMS | 1.0° | 0.6° |
+| Heading error at the end, encoders only | 25.2° | 25.7° |
 
-Both driver layers publish the same topics with the same types and units (table below), so nothing above them
-knows which one is running. Everything that differs (camera topic names, speeds, wheel size, simulated sensor
-noise) is a YAML value.
+## Run the real robot
 
-## Workspace layout
-
-```
-src/
-├── mct443_description   CAD robot URDF/xacro + STL meshes, robot_state_publisher launch
-├── mct443_sim           tracks (generator + worlds), ros_gz bridge config, sonar_range_node, sim.launch.py
-├── mct443_perception    lane_detector (camera -> tape lines), obstacle_detector (3 sonars -> nearest obstacle),
-│                        lane_vision (bird's-eye + tape detection library)
-├── mct443_control       lane_follower (pure pursuit, lane-change state machine, finish detection)
-├── mct443_localization  mct443_localization (encoder + IMU EKF), wheel_odometry (real robot /odom)
-├── mct443_dashboard     debug_gui (Qt dashboard) + localization tab
-├── mct443_hardware      base_driver (Jetson side) + firmware/esp32_base (PlatformIO, micro-ROS)
-└── mct443_bringup       bringup.launch.py, task1/task2.launch.py, config/sim.yaml, config/robot.yaml
-```
-
-## Node graph
-
-```mermaid
-flowchart LR
-  subgraph DRV["Driver layer: sim = Gazebo + ros_gz_bridge + sonar_range_node | robot = zed_wrapper + ESP32 (micro-ROS) + base_driver + wheel_odometry"]
-    CAM["/zed/zed_node/left/image_rect_color<br/>/zed/zed_node/left/camera_info"]
-    SON["/sonar/left|center|right/range"]
-    IMU["/imu/data"]
-    JS["/joint_states"]
-    ODOM["/odom + TF odom→base_footprint"]
-    CMD["/cmd_vel"]
-  end
-  RSP([robot_state_publisher]) -. TF base_footprint→sensors .-> LD
-  CAM --> LD([lane_detector])
-  LD --> LINES["/lane/lines"]
-  LD --> DBG["/lane/debug/image, /lane/debug/bev"]
-  SON --> OD([obstacle_detector]) --> OBS["/obstacle/ahead"]
-  LINES --> LF([lane_follower])
-  OBS --> LF
-  ODOM --> LF
-  LF --> CMD
-  LF --> ST["/lane_follower/state, /lane_follower/target"]
-  ST --> LD
-  JS --> LOC([mct443_localization])
-  IMU --> LOC
-  LOC --> FIL["/odometry/filtered, /localization/status"]
-  GUI([mct443_debug_gui]) -- "/mct443/command, /mct443/manual_cmd" --> LF
-  DBG --> GUI
-  ST --> GUI
-  FIL --> GUI
-  JS --> RSP
-```
-
-On the robot the ESP32 part of the driver layer is:
-
-```mermaid
-flowchart LR
-  ESP[[ESP32 firmware: PI wheel-speed loop 100 Hz, BNO085, 3x HC-SR04]] -- "/esp32/wheel_ticks, /esp32/imu, /esp32/sonar" --> AG([micro_ros_agent]) --> BD([base_driver])
-  BD -- "/esp32/wheel_cmd" --> AG
-  CMD["/cmd_vel"] --> BD
-  BD --> JS["/joint_states"] --> WO([wheel_odometry]) --> ODOM["/odom + TF"]
-  BD --> IMU["/imu/data"]
-  BD --> SON["/sonar/*/range"]
-```
-
-`rqt_graph` captured from the running Task 2 simulation (TF, clock and rosout hidden):
-
-![rqt_graph](docs/rqt_graph_sim.png)
-
-## Interface table
-
-Frames: REP-103 (x forward, y left, z up). `base_footprint` = ground under the wheel axle; `odom → base_footprint`
-comes from Gazebo DiffDrive (sim) or `wheel_odometry` (robot); `robot_state_publisher` gives every sensor frame.
-
-| Topic | Type | Publisher → Subscribers | Units / content | Nominal rate | Measured (sim) |
-|---|---|---|---|---|---|
-| `/zed/zed_node/left/image_rect_color` | sensor_msgs/Image | driver → lane_detector, dashboard | 672x376 colour | 30 Hz | 14 Hz |
-| `/zed/zed_node/left/camera_info` | sensor_msgs/CameraInfo | driver → lane_detector | intrinsics K | 30 Hz | 14 Hz |
-| `/sonar/{left,center,right}/range` | sensor_msgs/Range | driver → obstacle_detector, lane_follower | m; `max_range` (4 m) = no echo | 20 Hz | 15 Hz |
-| `/imu/data` | sensor_msgs/Imu | driver → mct443_localization | quaternion, rad/s, m/s², frame `imu_link` | 50 Hz (BNO085: 100) | 36 Hz |
-| `/joint_states` | sensor_msgs/JointState | driver → robot_state_publisher, localization, wheel_odometry | `left/right_wheel_joint` rad, rad/s | 50 Hz | 50–500 Hz* |
-| `/odom` | nav_msgs/Odometry | driver → lane_follower | pose m/rad, twist m/s, rad/s | 50 Hz | 21 Hz |
-| `/cmd_vel` | geometry_msgs/Twist | lane_follower → driver | `linear.x` m/s, `angular.z` rad/s | one per camera frame | 17 Hz |
-| `/lane/lines` | std_msgs/Float32MultiArray | lane_detector → lane_follower | one row per tape line `[a, b, x_lo, x_hi, n_px]`, y = a + b·x in `base_footprint` (m); empty = no tape | camera rate | 15 Hz |
-| `/lane/debug/image`, `/lane/debug/bev` | sensor_msgs/Image | lane_detector → dashboard, rqt_image_view | bgr8 overlay / bird's-eye | camera rate | 8 Hz |
-| `/obstacle/ahead` | sensor_msgs/Range | obstacle_detector → lane_follower | m, nearest of the 3 median-filtered sonars; 4 m = clear | 20 Hz | 15 Hz |
-| `/lane_follower/state` | std_msgs/String | lane_follower → dashboard, lane_detector | JSON: state, lane, lateral error, v, w, odom, lane changes… | camera rate | 17 Hz |
-| `/lane_follower/target` | geometry_msgs/PointStamped | lane_follower → lane_detector | pure-pursuit aim point in `base_footprint`, m | camera rate | 15 Hz |
-| `/odometry/filtered` | nav_msgs/Odometry | mct443_localization → dashboard | EKF pose (encoders + IMU), m / rad | 20 Hz | 14 Hz |
-| `/localization/status` | std_msgs/String | mct443_localization → dashboard | JSON: errors vs ground truth, raw sensor data | 20 Hz | — |
-| `/mct443/command` | std_msgs/String | dashboard / CLI → lane_follower | `start`, `stop`, `reset`, `manual`, `change` | on demand | — |
-| `/mct443/manual_cmd` | geometry_msgs/Twist | dashboard → lane_follower | m/s, rad/s (used in MANUAL only) | on key press | — |
-| `/esp32/wheel_cmd` | std_msgs/Float32MultiArray | base_driver → ESP32 | `[left, right]` wheel speed, rad/s | 20 Hz | robot only |
-| `/esp32/wheel_ticks` | std_msgs/Int32MultiArray | ESP32 → base_driver | `[left, right]` cumulative encoder counts | 50 Hz | robot only |
-| `/esp32/imu` | sensor_msgs/Imu | ESP32 → base_driver | BNO085 game rotation vector, gyro, accel | 100 Hz | robot only |
-| `/esp32/sonar` | std_msgs/Float32MultiArray | ESP32 → base_driver | `[left, center, right]` m, −1 = no echo | 20 Hz | robot only |
-| `/ground_truth/odom` | nav_msgs/Odometry | Gazebo → mct443_localization | true pose (sim only, never used for driving) | 50 Hz | — |
-
-Measured rates are from `ros2 topic hz` during a Task 2 run on the dev laptop while two other simulations were
-running (CPU load ~28 on 20 cores), so Gazebo produced the camera at 14 instead of 30 fps; every node keeps up
-with what it receives. \*Gazebo's JointStatePublisher ignores `update_rate` and publishes every physics step.
-
-## Demonstrating the communication
+First-time setup: [robot_ws/setup/README.md](robot_ws/setup/README.md). Wiring: [docs/wiring.md](docs/wiring.md).
 
 ```bash
-ros2 node list
-ros2 topic list -t
-ros2 topic hz /lane/lines
-ros2 topic echo /obstacle/ahead
-ros2 topic echo /lane_follower/state
-ros2 run rqt_graph rqt_graph
-ros2 run rqt_image_view rqt_image_view /lane/debug/image
+ros2 launch lanex_robot task.launch.py task:=task1     # on the Pi; or task:=task2
 ```
 
-Recorded output: [`docs/topic_echo_task2.txt`](docs/topic_echo_task2.txt) (three tape lines in `/lane/lines`
-while changing lane, `/obstacle/ahead`, `/cmd_vel`, `/lane_follower/state`).
+Open the control page at `http://<pi-address>:8000` (`http://192.168.4.1:8000` on the robot's own Wi-Fi) and press Start.
+How its programs work, results and open points: [docs/real_car_software.md](docs/real_car_software.md).
 
-### Test results (simulation, headless)
+| Part | Used |
+|---|---|
+| Computer | Raspberry Pi 4, 8 GB |
+| Motor and sensor controller | ESP32, connected by UART |
+| Camera | ZED Mini, as a plain USB camera (no ZED SDK); depth is calculated on the Pi |
+| Drive | 2 encoder gear motors, L298N driver, 1501 encoder counts per wheel turn |
+| Other sensors | MPU6050 IMU, VL53L0X distance sensor |
 
-* **Task 1**: followed the single lane and stopped at the finish after 9.60 m (odometry), no lane change.
-* **Task 2**: obstacle at 1.47 m → lane change to the left at x = 2.0 m, obstacle at 1.49 m → back to the right at
-  x = 6.0 m, finish seen 1.66 m ahead and reached after 9.75 m, 2 lane changes, no collision.
+## How it works
 
-![Task 2 lane view](docs/lane_view_task2_montage.png)
+![ROS 2 nodes and topics](docs/images/lanex_graph_overview.png)
 
-## Team integration rules
+The graph shows the simulation, before `imu_error` was added between the Gazebo IMU and `/imu/data`.
+An `rqt_graph` export is in [docs/images/lanex_rqt_graph.png](docs/images/lanex_rqt_graph.png).
 
-* Each node owner keeps its topic name, message type and units exactly as in the table. Changing an interface
-  means changing the publisher, every subscriber and this table in **one** pull request.
-* Work on a branch (`feature/<subsystem>-<what>`) and open a pull request into `main`. `main` must always build
-  (`colcon build`) and pass `task1.launch.py` and `task2.launch.py headless:=true`.
-* Numbers go in `config/sim.yaml` / `config/robot.yaml`, never in code. Robot dimensions live only in
-  `mct443_description/urdf/robot.urdf.xacro`; nodes read sensor poses from TF.
-* Track changes: edit `mct443_sim/scripts/generate_track_worlds.py` and regenerate the worlds.
+| Topic | Type | From → to |
+|---|---|---|
+| `/zed/zed_node/left/image_rect_color` | sensor_msgs/Image | camera → `lane_detector` |
+| `/lane/lines` | std_msgs/Float32MultiArray | `lane_detector` → `lane_follower`, `lanex_localization`; one row per tape line |
+| `/sonar/{left,center,right}/range` | sensor_msgs/Range | distance sensors → `lane_follower` |
+| `/joint_states`, `/imu/data` | sensor_msgs | encoders and IMU → odometry, `lanex_localization` |
+| `/odom` | nav_msgs/Odometry | wheel odometry → `lane_follower` |
+| `/cmd_vel` | geometry_msgs/Twist | `lane_follower` → motors |
+| `/lane_follower/state` | std_msgs/String | `lane_follower` → dashboard or control page (JSON) |
+| `/lanex/command` | std_msgs/String | dashboard or control page → `lane_follower` (`start`, `stop`, ...) |
+| `/odometry/filtered` | nav_msgs/Odometry | `lanex_localization` → dashboard |
 
-## To check on the real robot
+1. **Perception:** the picture becomes a view from above, and the tape lines are found in it.
+2. **Control:** in the simulation, pure pursuit to the lane centre plus an integral term that removes a constant steering bias.
+3. **Obstacles:** in Task 2 the robot changes lane when the distance sensor sees a box ahead.
+4. **State estimation:** an EKF joins encoders, gyro and the lane direction from the camera. It is shown on the dashboard and does not
+   steer the robot.
 
-* Wheel radius, wheel separation and encoder counts per wheel revolution → `robot.yaml` and the xacro.
-* The ESP32 pin map in `firmware/esp32_base/include/config.h` is a **placeholder**: match it to the PCB. HC-SR04
-  echo pins are 5 V and need a divider. The firmware is written but not flashed or tested yet.
-* ZED wrapper 5.x renamed the image topics: set `image_topic` / `camera_info_topic` in `robot.yaml`.
-* `dark_threshold` for the real tape and lighting (the dashboard has a live slider), and `lane_pitch`.
+## MATLAB and Simulink
 
-## Notes for this laptop
+See [matlab/README.md](matlab/README.md).
 
-Pip packages in `~/.local` (NumPy 2, OpenCV) break `cv_bridge` and Qt: the nodes convert images with NumPy and
-the GUI tools are started with `PYTHONNOUSERSITE=1`. To test without disturbing a running simulation use another
-ROS domain and Gazebo partition, e.g. `ROS_DOMAIN_ID=58 GZ_PARTITION=test ros2 launch ...`.
+## Team 4
+
+Omnia Raafat Sweed, Seif Hosny Ahmed, Hany Rafat Talat, Mark Sameh Makram, Mark Wageh Barhoom, Nouran Mohamed Shaker,
+Antoun Adel Shoukry, Mohamed Haitham Mohamed

@@ -1,0 +1,6 @@
+# Physical wheel-size error of the simulated robot (used with drive_errors:=true).
+# Real radius = nominal 44.5 mm x scale. The odometry and the controller still assume 44.5 mm.
+wheels:
+  left_wheel_radius_scale: 1.01     # left tyre 1 % bigger (wear, tyre pressure, spike height)
+  right_wheel_radius_scale: 1.00
+

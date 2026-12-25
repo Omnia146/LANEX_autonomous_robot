@@ -1,0 +1,13 @@
+[Unit]
+Description=LANEX robot task (camera, ESP32 bridge, lane following); press the start button to drive
+After=network.target
+
+[Service]
+User=lanex
+ExecStart=/home/lanex/lanex_ws/src/lanex_robot/systemd/run_task.sh
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGINT
+
+[Install]
+WantedBy=multi-user.target
